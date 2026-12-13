@@ -86,6 +86,7 @@ const html = `<!doctype html>
     <nav id="site-menu">
       <a href="/parks">National parks</a>
       <a href="/gear" aria-current="page">Gear</a>
+      <a href="/field-guide">Field guide</a>
       <a href="/gifts">Gift guide</a>
       <a href="/#features">Features</a>
       <a href="/#about">Why</a>
@@ -114,6 +115,10 @@ const html = `<!doctype html>
         <span class="gift-banner-icon" aria-hidden="true">🎁</span>
         <span class="gift-banner-text"><strong>Ren’s Christmas Gift Guide</strong><span>I love gift-giving, so I rounded up 12 outdoor favorites friends and family keep asking me for →</span></span>
       </a>
+      <a class="gift-banner" href="/field-guide/national-park-packing-list">
+        <span class="gift-banner-icon" aria-hidden="true">📋</span>
+        <span class="gift-banner-text"><strong>The National Park Packing List</strong><span>A tick-box checklist for what to book, wear and pack, with the gear we use →</span></span>
+      </a>
       ${sections.map(section).join('\n')}
 
       <aside class="app-cta">
@@ -132,6 +137,7 @@ const html = `<!doctype html>
     <nav>
       <a href="/parks">National parks</a>
       <a href="/gear">Gear</a>
+      <a href="/field-guide">Field guide</a>
       <a href="/gifts">Gift guide</a>
       <a href="/privacy">Privacy</a>
       <a href="mailto:hello@parkatlas.io">Support</a>

@@ -21,6 +21,7 @@ const APP_STORE = 'https://apps.apple.com/app/id6760982981';
 const AFFILIATES = JSON.parse(await readFile(path.join(WEB, 'affiliates.json'), 'utf8'));
 // Gear catalog (drives /gear) — reused here for the per-park "Pack for" strip.
 const GEAR = JSON.parse(await readFile(path.join(WEB, 'gear.json'), 'utf8'));
+const FIELD_GUIDE = JSON.parse(await readFile(path.join(WEB, 'field-guide.json'), 'utf8'));
 // Official NPS copy (public domain) pulled by web/fetch-nps-content.mjs; pages still build without it.
 const NPS = await readFile(path.join(WEB, 'nps-content.json'), 'utf8').then(JSON.parse).catch(() => ({}));
 // Distinct users who logged each park, from web/fetch-park-stats.mjs (gitignored; optional).
@@ -193,6 +194,7 @@ const head = ({ title, description, url, image, jsonLd, appArgument }) => `<!doc
     <nav id="site-menu">
       <a href="/parks">National parks</a>
       <a href="/gear">Gear</a>
+      <a href="/field-guide">Field guide</a>
       <a href="/gifts">Gift guide</a>
       <a href="/#features">Features</a>
       <a href="/#about">Why</a>
@@ -207,6 +209,7 @@ const foot = ({ disclosure = false } = {}) => `
     <nav>
       <a href="/parks">National parks</a>
       <a href="/gear">Gear</a>
+      <a href="/field-guide">Field guide</a>
       <a href="/gifts">Gift guide</a>
       <a href="/privacy">Privacy</a>
       <a href="mailto:hello@parkatlas.io">Support</a>
@@ -896,7 +899,8 @@ await writeFile(path.join(WEB, 'near', 'index.html'), nearIndexPage());
 await writeFile(path.join(WEB, 'parks-min.json'), JSON.stringify(parks.map((p) => ({ id: p.id, slug: p.slug, name: p.name, state: stateDisplayName(p.state) }))));
 
 const urls = [
-  '/', '/parks', '/near', '/gear', '/gifts', '/s',
+  '/', '/parks', '/near', '/gear', '/gifts', '/s', '/field-guide',
+  ...FIELD_GUIDE.articles.map((a) => `/field-guide/${a.slug}`),
   ...parks.map((p) => `/parks/${p.slug}`),
   ...parks.filter(hasHikesPage).map((p) => `/parks/${p.slug}/hikes`),
   ...METROS.map((m) => `/near/${m.slug}`),
