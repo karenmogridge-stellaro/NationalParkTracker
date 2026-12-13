@@ -136,6 +136,111 @@
         "title": "Heading to a park soon?",
         "body": "Browse all 63 national parks with trail distances, campgrounds and nearby places to stay, then check them off as you go. The free printable checklist is on the homepage."
       }
+    },
+    {
+      "slug": "hiking-essentials",
+      "title": "Hiking Essentials: What to Wear and Carry on a Day Hike",
+      "short": "Hiking Essentials",
+      "description": "A practical day hike checklist: the pack, shoes and socks, layers, water and food, and the safety kit, with the picks we actually hike in.",
+      "datePublished": "2026-12-13",
+      "hero": {
+        "image": "/field-guide/hiking-essentials-hero.jpg",
+        "alt": "The Teton Range and a glacial valley seen from a rocky trail in Grand Teton National Park",
+        "credit": "Grand Teton National Park · July 2025"
+      },
+      "lede": "What to wear and carry for a day hike, from the pack on your back to the socks on your feet.",
+      "intro": [
+        "You don't need much gear for a day hike, but the few things you do need are worth getting right: shoes that don't blister, layers that match the weather, enough water, and a small safety kit.",
+        "This guide goes item by item through what to wear and carry. For the full trip list, including permits, the car and camping, see the national park packing list linked at the end. The products shown are things we use or would pack ourselves; if you buy through a link we may earn a small commission at no extra cost to you."
+      ],
+      "sections": [
+        {
+          "id": "pack",
+          "icon": "🎒",
+          "title": "The pack",
+          "blurb": "Small enough to forget about, big enough for water and layers.",
+          "checklist": [
+            { "title": "A pack of roughly 18 to 30 litres", "note": "Enough for water, a jacket, food and the safety kit on most day hikes." },
+            { "title": "A hip belt and chest strap", "note": "They move weight off your shoulders on longer days." },
+            { "title": "A pocket you can reach while walking", "note": "Snacks, phone and sunscreen should not need a full unpack." },
+            { "title": "Try it loaded", "note": "Put in what you'll carry and walk around before the trip." }
+          ],
+          "gear": ["Black Diamond daypack"]
+        },
+        {
+          "id": "feet",
+          "icon": "🥾",
+          "title": "Shoes and socks",
+          "blurb": "Most hiking misery starts at the feet.",
+          "checklist": [
+            { "title": "Trail runners or hiking boots", "note": "Trail runners are lighter and dry faster. Boots add ankle support and protection on rough or loaded hikes." },
+            { "title": "Break them in", "note": "Wear new shoes on a few shorter walks before a big hike." },
+            { "title": "Wool or synthetic socks, not cotton", "note": "Cotton holds sweat and causes blisters." },
+            { "title": "Blister care", "note": "Tape or blister plasters in the first aid kit, applied at the first hot spot rather than after." }
+          ],
+          "gear": ["Salomon Speedcross trail runners", "Darn Tough ultralight socks"]
+        },
+        {
+          "id": "layers",
+          "icon": "🧥",
+          "title": "Layers and sun protection",
+          "blurb": "Dress for the trail, then carry what you need for the weather to change.",
+          "checklist": [
+            { "title": "A quick-drying base layer", "note": "Synthetic or merino. Avoid cotton, which stays wet and cold." },
+            { "title": "A warm mid layer", "note": "A fleece or light insulated vest, even in summer if you'll be at elevation." },
+            { "title": "A rain shell", "note": "Also useful as a windbreaker on exposed ridges." },
+            { "title": "Hiking pants or shorts that move", "note": "Stretchy and quick-drying beats jeans." },
+            { "title": "Sun hat, sunglasses and a sun shirt", "note": "Covering up is easier than reapplying sunscreen all day." }
+          ],
+          "gear": ["Outdoor Research Echo sun hoodie", "Marmot PreCip rain shell", "Smartwool merino base layer top", "Smartwool Smartloft vest", "prAna Halle hiking pants"]
+        },
+        {
+          "id": "water-food",
+          "icon": "💧",
+          "title": "Water and food",
+          "blurb": "Plan on more than you think you'll need.",
+          "checklist": [
+            { "title": "About half a litre of water per hour", "note": "A common rule of thumb for moderate hiking. Carry more in heat, at altitude or where there's no refill." },
+            { "title": "Electrolytes on hot or long days", "note": "Water alone doesn't replace what you sweat out." },
+            { "title": "Salty snacks plus something sweet", "note": "Eat small amounts through the hike, not just at the summit." },
+            { "title": "Extra food", "note": "Pack a bar or two beyond what you plan to eat in case the hike takes longer." }
+          ],
+          "gear": ["YETI Rambler bottle", "LMNT electrolytes"]
+        },
+        {
+          "id": "safety",
+          "icon": "🧭",
+          "title": "Safety kit",
+          "blurb": "Small, light, and rarely used. Worth carrying anyway.",
+          "checklist": [
+            { "title": "Offline map", "note": "Download the trail map before you lose signal. Carry a paper map where practical." },
+            { "title": "Headlamp", "note": "For hikes that run late. A phone flashlight drains the battery you need for navigation." },
+            { "title": "First aid kit", "note": "Blister care, tweezers, bandages, pain relief and any personal medication." },
+            { "title": "Sunscreen and lip balm", "note": "Sun exposure is stronger at elevation." },
+            { "title": "Portable charger and cable", "note": "Offline maps and photos use battery quickly." },
+            { "title": "Tell someone your plan", "note": "Where you're going and when you expect to be back." }
+          ],
+          "gear": ["Black Diamond rechargeable headlamp", "EVERLIT mini first aid kit", "Sun Bum sunscreen", "Anker portable charger"]
+        },
+        {
+          "id": "nice-to-have",
+          "icon": "✨",
+          "title": "Nice to have",
+          "blurb": "Not essential, but often worth the weight.",
+          "checklist": [
+            { "title": "Trekking poles", "note": "Take pressure off knees on long, steep descents." },
+            { "title": "A small trash bag", "note": "Pack out everything you pack in." },
+            { "title": "A whistle or small signalling device", "note": "Light and useful if you need to attract attention." },
+            { "title": "A change of shirt and shoes in the car", "note": "Welcome at the trailhead after a long, sweaty day." }
+          ],
+          "gear": ["Black Diamond trekking poles"],
+          "after": "Planning the whole trip? See the <a href=\"/field-guide/national-park-packing-list\">national park packing list</a> for permits, the car and camping."
+        }
+      ],
+      "closing": {
+        "title": "Picking your next hike?",
+        "body": "Browse all 63 national parks with trail distances, campgrounds and nearby places to stay, then check them off as you go. The free printable checklist is on the homepage."
+      }
     }
   ]
 }
