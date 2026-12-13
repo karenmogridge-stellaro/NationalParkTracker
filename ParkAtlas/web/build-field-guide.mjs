@@ -43,18 +43,15 @@ const card = (item) => `
             </div>
           </article>`;
 
-const nav = (current) => `
+const nav = () => `
   <header class="nav">
     <a class="brand" href="/"><img src="/logo.png" alt="" width="36" height="36" /><span>ParkAtlas</span></a>
     <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-menu"><span></span><span></span><span></span></button>
     <nav id="site-menu">
       <a href="/parks">National parks</a>
-      <a href="/gear">Gear</a>
-      <a href="/field-guide"${current ? ' aria-current="page"' : ''}>Field guide</a>
+      <a href="/field-guide" aria-current="page">Field guide</a>
       <a href="/gifts">Gift guide</a>
-      <a href="/#features">Features</a>
-      <a href="/#about">Why</a>
-      <a href="/#checklist">Checklist</a>
+      <a href="/#checklist">Free checklist</a>
       <a class="nav-cta" href="/get">Get the app</a>
     </nav>
   </header>`;
@@ -140,7 +137,7 @@ for (const a of FG.articles) {
     mainEntityOfPage: `${SITE}${canonical}`,
   };
   const html = `${head({ title: `${a.title} | ParkAtlas`, description: a.description, canonical, image: a.hero.image, type: 'article', extra: `\n  <script type="application/ld+json">${JSON.stringify(ld)}</script>` })}
-<body>${nav(true)}
+<body>${nav()}
 
   <main class="gear fg-article">
     <section class="park-hero gear-hero" style="background-image:url('${esc(a.hero.image)}')" role="img" aria-label="${esc(a.hero.alt)}">
@@ -182,19 +179,20 @@ ${footer(a.hero.credit)}
 
 const first = FG.articles[0];
 const indexTitle = 'ParkAtlas Field Guide — Practical national park planning';
-const indexDesc = 'Packing lists and planning guides for national park trips, with the gear we actually use.';
+const indexDesc = 'Packing lists, gear picks and planning guides for national park trips, with the gear we actually use.';
 const indexHtml = `${head({ title: indexTitle, description: indexDesc, canonical: '/field-guide', image: first.hero.image })}
-<body>${nav(true)}
+<body>${nav()}
 
   <main class="gear fg-index">
     <section class="park-hero gear-hero" style="background-image:url('${esc(first.hero.image)}')">
       <div class="park-hero-inner">
         <p class="eyebrow light">ParkAtlas</p>
         <h1>Field Guide</h1>
-        <p class="lede light">Practical guides for planning national park trips.</p>
+        <p class="lede light">Guides and gear for planning national park trips.</p>
       </div>
     </section>
     <div class="gear-body-wrap">
+      <h2 class="fg-index-h">Guides</h2>
       <div class="fg-list">${FG.articles
         .map((a) => `
         <a class="fg-list-card" href="/field-guide/${esc(a.slug)}">
@@ -202,6 +200,18 @@ const indexHtml = `${head({ title: indexTitle, description: indexDesc, canonical
           <div><h2>${esc(a.title)}</h2><p>${esc(a.description)}</p><span class="gear-btn">Read the guide →</span></div>
         </a>`)
         .join('')}
+      </div>
+
+      <h2 class="fg-index-h">Gear and gifts</h2>
+      <div class="fg-more">
+        <a class="fg-more-card" href="/gear">
+          <span class="fg-more-icon" aria-hidden="true">🎒</span>
+          <div><h3>Gear we use</h3><p>Day hiking, road trip, camping and cold-weather picks we use or would genuinely pack for a park trip.</p><span class="gear-btn">See the gear →</span></div>
+        </a>
+        <a class="fg-more-card" href="/gifts">
+          <span class="fg-more-icon" aria-hidden="true">🎁</span>
+          <div><h3>Christmas gift guide</h3><p>Outdoor favorites for hikers, campers and anyone who'd rather be outside.</p><span class="gear-btn">See the gifts →</span></div>
+        </a>
       </div>
     </div>
   </main>

@@ -85,12 +85,9 @@ const html = `<!doctype html>
     <button class="nav-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="site-menu"><span></span><span></span><span></span></button>
     <nav id="site-menu">
       <a href="/parks">National parks</a>
-      <a href="/gear" aria-current="page">Gear</a>
-      <a href="/field-guide">Field guide</a>
+      <a href="/field-guide" aria-current="page">Field guide</a>
       <a href="/gifts">Gift guide</a>
-      <a href="/#features">Features</a>
-      <a href="/#about">Why</a>
-      <a href="/#checklist">Checklist</a>
+      <a href="/#checklist">Free checklist</a>
       <a class="nav-cta" href="/get">Get the app</a>
     </nav>
   </header>
@@ -106,6 +103,7 @@ const html = `<!doctype html>
     </section>
 
     <div class="gear-body-wrap">
+      <p class="gear-crumb"><a href="/field-guide">← Field guide</a></p>
       <nav class="gear-toc" aria-label="Sections">
         ${sections.map((s) => `<a href="#${esc(s.id)}">${s.icon || ''} ${esc(s.title)}</a>`).join('\n        ')}
       </nav>
