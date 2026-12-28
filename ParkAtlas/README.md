@@ -24,6 +24,18 @@ ParkAtlas helps users track visits, hikes, camps, and road-trip stops across all
 
 3. Open on iOS Simulator, Android Emulator, or Expo Go from the terminal menu.
 
+## TestFlight builds
+
+The `testflight` build profile uses the production build environment and store
+distribution, but has its own EAS Update channel. Confirm that the `testflight`
+channel maps only to a test branch so production OTA updates do not replace the
+JavaScript bundled in a TestFlight build. Do not publish a production OTA just
+to test a change.
+
+Apple must process a submitted build before it appears in TestFlight; tester
+access and any applicable review are managed in App Store Connect. An upload to
+TestFlight does not itself release the app to the App Store.
+
 ## Project Structure
 
 - `app/` route screens and navigation
