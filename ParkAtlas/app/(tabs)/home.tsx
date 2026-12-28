@@ -1086,7 +1086,7 @@ export default function HomeScreen() {
         onClose={() => setActionVisit(null)}
         onEdit={(v) => { setEditingVisit(v); setSheetVisible(true); }}
         onDelete={(v) => { void removeVisit(v.visitId); }}
-        onViewPark={actionVisit && nationalParkIds.has(actionVisit.parkId) ? (v) => router.push(`/park/${v.parkId}`) : undefined}
+        onViewPark={actionVisit && parkById.has(actionVisit.parkId) ? (v) => router.push(`/park/${v.parkId}`) : undefined}
       />
 
       <LogOutingSheet

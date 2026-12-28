@@ -167,16 +167,20 @@ export default function ExploreScreen() {
 
   async function toggleChecklistPark(parkId: string) {
     haptic.select();
-    await toggleWishlist(parkId);
+    try {
+      await toggleWishlist(parkId);
+    } catch {
+      toast.error("Couldn't update your list. Try again.");
+    }
   }
 
   async function markParkVisited(park: NationalPark) {
     if (hasVisitedUI(park.id)) return;
-    if (!checklistIds.includes(park.id)) {
-      await persistChecklist([...checklistIds, park.id]);
-    }
-    setOptimisticVisitedIds((prev) => (prev.includes(park.id) ? prev : [...prev, park.id]));
     try {
+      if (!checklistIds.includes(park.id)) {
+        await persistChecklist([...checklistIds, park.id]);
+      }
+      setOptimisticVisitedIds((prev) => (prev.includes(park.id) ? prev : [...prev, park.id]));
       await logVisit(park.id, park.name, '', { dateUnknown: true });
       // National parks trigger the celebration overlay; state parks just get a toast.
       if (park.type === 'state') toast.success(`${park.name} marked visited`, { icon: 'checkmark-done' });
@@ -360,28 +364,7 @@ export default function ExploreScreen() {
   }
 
   function openParkDetails(park: NationalPark) {
-    if (park.type === 'state') {
-      toast.info('State park pages are coming soon', { icon: 'leaf' });
-      return;
-    }
     router.push(`/park/${park.id}`);
-  }
-
-  function selectParkOnMap(park: NationalPark) {
-    const nextRegion: Region = {
-      latitude: park.lat,
-      longitude: park.lng,
-      latitudeDelta: 4,
-      longitudeDelta: 4,
-    };
-    setActiveFilter('state');
-    setMapFilter('all');
-    setPrimaryView('discover');
-    setDiscoveryView('map');
-    setSearchText('');
-    setSelectedMapPark(park);
-    setMapRegion(nextRegion);
-    setTimeout(() => mapRef.current?.animateToRegion(nextRegion, 250), 50);
   }
 
   // Same map in two homes: the 280pt card on the tab, and a full-screen modal. Region state is shared.
@@ -596,11 +579,7 @@ export default function ExploreScreen() {
                       activeOpacity={0.85}
                       onPress={() => {
                         haptic.select();
-                        if (isNational) {
-                          router.push(`/park/${park.id}`);
-                          return;
-                        }
-                        selectParkOnMap(park);
+                        openParkDetails(park);
                       }}
                     >
                       <View style={[styles.parkResultIcon, !isNational && styles.parkResultIconState]}>
@@ -837,10 +816,7 @@ export default function ExploreScreen() {
                   key={park.id}
                   style={styles.parkResultCard}
                   activeOpacity={0.85}
-                  onPress={() => {
-                    if (isNational) openParkDetails(park);
-                    else selectParkOnMap(park);
-                  }}
+                  onPress={() => openParkDetails(park)}
                 >
                   <View style={[styles.parkResultIcon, !isNational && styles.parkResultIconState]}>
                     <MaterialCommunityIcons name={isNational ? 'pine-tree' : 'tree-outline'} size={20} color={isNational ? C.primary : C.tertiary} />
@@ -907,10 +883,7 @@ export default function ExploreScreen() {
                     key={`${visitView}_${park.id}`}
                     style={styles.checklistRow}
                     activeOpacity={0.8}
-                    onPress={() => {
-                      if (nationalParkIds.has(park.id)) openParkDetails(park);
-                      else selectParkOnMap(park);
-                    }}
+                    onPress={() => openParkDetails(park)}
                   >
                     <Text style={styles.checklistParkName}>{park.name}</Text>
                     <View style={styles.checklistRight}>

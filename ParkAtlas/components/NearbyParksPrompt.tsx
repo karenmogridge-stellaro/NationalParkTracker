@@ -127,14 +127,26 @@ export function NearbyParksPrompt() {
 
   async function addPark(park: NearbyPark) {
     haptic.select();
-    await add(park.id);
-    setAdded((prev) => new Set(prev).add(park.id));
+    try {
+      await add(park.id);
+      setAdded((prev) => new Set(prev).add(park.id));
+    } catch {
+      toast.error("Couldn't update your list. Try again.");
+    }
   }
 
   async function addAll() {
     haptic.success();
-    for (const p of nearby) {
-      if (!added.has(p.id)) await add(p.id);
+    try {
+      for (const p of nearby) {
+        if (!added.has(p.id)) {
+          await add(p.id);
+          setAdded((prev) => new Set(prev).add(p.id));
+        }
+      }
+    } catch {
+      toast.error("Couldn't add every park. Try again.");
+      return;
     }
     setAdded(new Set(nearby.map((p) => p.id)));
     toast.success(`Added ${nearby.length} parks to your list`, { icon: 'bookmark', silent: true });
@@ -143,8 +155,7 @@ export function NearbyParksPrompt() {
 
   function openPark(park: NearbyPark) {
     setVisible(false);
-    if (park.isNational) router.push(`/park/${park.id}`);
-    else router.push('/(tabs)/explore');
+    router.push(`/park/${park.id}`);
   }
 
   if (!visible) return null;

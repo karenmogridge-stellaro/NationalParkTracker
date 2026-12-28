@@ -32,11 +32,13 @@ interface Props {
   npsCode?: string;
   /** Pre-fills the trail (e.g. tapped from the park's Trails card). */
   initialTrail?: Trail | null;
+  saving?: boolean;
+  isStatePark?: boolean;
   onClose: () => void;
   onSave: (result: LogVisitResult) => void;
 }
 
-export function LogVisitSheet({ visible, parkName, npsCode, initialTrail, onClose, onSave }: Props) {
+export function LogVisitSheet({ visible, parkName, npsCode, initialTrail, saving = false, isStatePark = false, onClose, onSave }: Props) {
   // Search box doubles as a free-text trail name when nothing in the list matches.
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Trail[]>([]);
@@ -86,10 +88,10 @@ export function LogVisitSheet({ visible, parkName, npsCode, initialTrail, onClos
         ? { dateVisited: dateValue.date.toISOString(), dateUnknown: false, datePrecision: dateValue.precision }
         : { dateUnknown: true },
     });
-    reset();
   }
 
   function handleClose() {
+    if (saving) return;
     reset();
     onClose();
   }
@@ -125,7 +127,7 @@ export function LogVisitSheet({ visible, parkName, npsCode, initialTrail, onClos
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.sheetTitle}>Log a Visit</Text>
-              <Text style={styles.sheetSubtitle} numberOfLines={1}>{parkName} National Park</Text>
+              <Text style={styles.sheetSubtitle} numberOfLines={1}>{parkName}{isStatePark ? '' : ' National Park'}</Text>
             </View>
             <TouchableOpacity onPress={handleClose} activeOpacity={0.7} style={styles.closeBtn}>
               <Ionicons name="close" size={20} color={C.onSurfaceVariant} />
@@ -149,7 +151,7 @@ export function LogVisitSheet({ visible, parkName, npsCode, initialTrail, onClos
               <MaterialCommunityIcons name="hiking" size={18} color={count > 0 ? C.primary : C.outlineVariant} />
               <TextInput
                 style={styles.input}
-                placeholder={trails.length > 0 ? `Search ${trails.length} trails or type your own` : "e.g. Angel's Landing, Mist Trail..."}
+                placeholder={trails.length > 0 ? `Search ${trails.length} trails or type your own` : isStatePark ? 'Type a trail name' : "e.g. Angel's Landing, Mist Trail..."}
                 placeholderTextColor={C.outlineVariant}
                 value={query}
                 onChangeText={setQuery}
@@ -204,10 +206,10 @@ export function LogVisitSheet({ visible, parkName, npsCode, initialTrail, onClos
 
           {/* Actions */}
           <View style={styles.actions}>
-            <TouchableOpacity style={styles.saveBtn} onPress={handleSave} activeOpacity={0.85}>
+            <TouchableOpacity style={styles.saveBtn} onPress={handleSave} activeOpacity={0.85} disabled={saving}>
               <Ionicons name="checkmark" size={18} color={C.onPrimary} />
               <Text style={styles.saveBtnText}>
-                {count === 0
+                {saving ? 'Saving...' : count === 0
                   ? 'Mark as Visited'
                   : totalMiles > 0
                     ? `Log ${count} ${count === 1 ? 'trail' : 'trails'} · ${totalMiles.toFixed(1)} mi`

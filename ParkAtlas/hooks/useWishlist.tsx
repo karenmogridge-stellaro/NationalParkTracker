@@ -70,9 +70,18 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
 
   const setAll = useCallback(async (ids: string[]) => {
     const unique = Array.from(new Set(ids));
+    const previous = idsRef.current;
     idsRef.current = unique;
     setWishlistIds(unique);
-    await FileSystem.writeAsStringAsync(fileForUser(userId), JSON.stringify(unique)).catch(() => {});
+    try {
+      await FileSystem.writeAsStringAsync(fileForUser(userId), JSON.stringify(unique));
+    } catch (error) {
+      if (idsRef.current === unique) {
+        idsRef.current = previous;
+        setWishlistIds(previous);
+      }
+      throw error;
+    }
   }, [userId]);
 
   // Read through the ref so rapid sequential calls (e.g. "add all") don't clobber each other.
