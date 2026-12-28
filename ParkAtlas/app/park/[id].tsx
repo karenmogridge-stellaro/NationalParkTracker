@@ -297,7 +297,7 @@ export default function ParkDetailScreen() {
             activeOpacity={0.85}
             disabled={quickLogging}
             accessibilityRole="button"
-            accessibilityLabel={visited ? 'Log another visit today' : 'Mark as visited today'}
+            accessibilityLabel={visited ? 'Log another visit today' : 'Log a visit today'}
           >
             <Ionicons
               name={visited ? 'checkmark-done-circle' : 'checkmark-circle-outline'}
@@ -306,10 +306,12 @@ export default function ParkDetailScreen() {
             />
             <View style={{ flex: 1 }}>
               <Text style={[styles.logVisitBtnText, visited && styles.logVisitBtnTextVisited]}>
-                {visited ? 'I’m here again' : 'I’m here'}
+                {visited ? 'Log another visit today' : 'Log a visit today'}
               </Text>
               <Text style={[styles.logQuickSub, visited && styles.logVisitBtnTextVisited]}>
-                {visited ? `${parkVisits.length} ${parkVisits.length === 1 ? 'visit' : 'visits'} so far · logs today` : 'One tap · logs today · works offline'}
+                {visited
+                  ? `${parkVisits.length} ${parkVisits.length === 1 ? 'visit' : 'visits'} so far · uses today’s date`
+                  : 'One tap · uses today’s date · works offline'}
               </Text>
             </View>
           </TouchableOpacity>

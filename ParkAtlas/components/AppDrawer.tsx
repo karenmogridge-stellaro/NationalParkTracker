@@ -94,8 +94,8 @@ export function AppDrawer({ visible, onClose }: Props) {
           <Text style={styles.menuItemText}>Explore</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.menuItem} activeOpacity={0.7} onPress={() => navigate('/(tabs)/directory')}>
-          <Ionicons name="map-outline" size={20} color={C.onSurface} />
-          <Text style={styles.menuItemText}>Trails</Text>
+          <Ionicons name="people-outline" size={20} color={C.onSurface} />
+          <Text style={styles.menuItemText}>Friends</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.menuItem} activeOpacity={0.7} onPress={() => navigate('/(tabs)/settings')}>
           <Ionicons name="settings-outline" size={20} color={C.onSurface} />

@@ -33,12 +33,14 @@ const NEAR_ME_RADIUS_KM = NEAR_ME_RADIUS_MILES * 1.60934;
 const FILTERS = [
   { key: 'near',     label: 'Near Me' },
   { key: 'national', label: 'National Parks' },
-  { key: 'to-visit', label: 'To Visit' },
-  { key: 'visited',  label: 'Visited' },
+  { key: 'state',    label: 'State Parks' },
+  { key: 'all',      label: 'All Parks' },
 ] as const;
 
 export default function ExploreScreen() {
   const [activeFilter, setActiveFilter] = useState<(typeof FILTERS)[number]['key']>('national');
+  const [primaryView, setPrimaryView] = useState<'discover' | 'your-parks'>('discover');
+  const [discoveryView, setDiscoveryView] = useState<'map' | 'list'>('map');
   const [searchText, setSearchText] = useState('');
   const [visitView, setVisitView] = useState<'visited' | 'unvisited'>('unvisited');
   const [mapFilter, setMapFilter] = useState<'all' | 'visited' | 'unvisited'>('all');
@@ -63,11 +65,8 @@ export default function ExploreScreen() {
   const fullMapRef = React.useRef<MapView | null>(null);
   const insets = useSafeAreaInsets();
   // Dev-only ?fullscreen=1 opens the map modal for screenshot tooling.
-  const devParams = useLocalSearchParams<{ fullscreen?: string; type?: string }>();
+  const devParams = useLocalSearchParams<{ fullscreen?: string }>();
   const [mapFullscreen, setMapFullscreen] = useState(__DEV__ && devParams.fullscreen === '1');
-  const [parkTypeFilter, setParkTypeFilter] = useState<'all' | 'national' | 'state'>(
-    __DEV__ && (devParams.type === 'state' || devParams.type === 'national') ? devParams.type : 'all',
-  );
   const { hasVisited, logVisit } = useVisitedParks();
   const toast = useToast();
 
@@ -195,7 +194,6 @@ export default function ExploreScreen() {
     return allParks.filter((p) => matchesWildcardQuery(q, [p.name, p.state, stateNameFromCode(p.state), p.npsCode]));
   }, [searchText, isSearching, allParks]);
 
-  const visitedCount = useMemo(() => allParks.filter((p) => hasVisitedUI(p.id)).length, [hasVisitedUI, allParks]);
   const checklistParksAll = useMemo(() => {
     const set = new Set(checklistIds);
     return allParks.filter((park) => set.has(park.id));
@@ -203,16 +201,15 @@ export default function ExploreScreen() {
 
   const checklistParks = useMemo(() => {
     if (visitView === 'visited') {
-      return allParks.filter((park) => hasVisitedUI(park.id)).slice(0, 8);
+      return allParks.filter((park) => hasVisitedUI(park.id));
     }
-    return checklistParksAll.filter((park) => !hasVisitedUI(park.id)).slice(0, 8);
+    return checklistParksAll.filter((park) => !hasVisitedUI(park.id));
   }, [visitView, hasVisitedUI, checklistParksAll, allParks]);
 
   const nationalVisitedCount = useMemo(
     () => PARKS.filter((park) => hasVisitedUI(park.id)).length,
     [hasVisitedUI],
   );
-  const parksToGo = Math.max(0, PARKS.length - nationalVisitedCount);
 
   const nearMeRankedEntries = useMemo(() => {
     if (!userLocation) return [] as { park: NationalPark; distance: number }[];
@@ -298,34 +295,38 @@ export default function ExploreScreen() {
     nearMeZipError,
   ]);
 
-  const mappedParks = useMemo(() => {
+  const categoryParks = useMemo(() => {
     return allParks.filter((park) => {
       const isNational = nationalParkIds.has(park.id);
 
-      if (activeFilter === 'near' && nearMeParkIds && !nearMeParkIds.has(park.id)) return false;
+      if (activeFilter === 'near' && !nearMeParkIds?.has(park.id)) return false;
 
-      // The tab's default "National Parks" chip must not veto an explicit State/All choice on the map toggle.
-      if (activeFilter === 'national' && !isNational && parkTypeFilter === 'all') return false;
-      if (activeFilter === 'to-visit' && hasVisitedUI(park.id)) return false;
-      if (activeFilter === 'visited' && !hasVisitedUI(park.id)) return false;
+      if (activeFilter === 'national' && !isNational) return false;
+      if (activeFilter === 'state' && isNational) return false;
 
-      if (parkTypeFilter === 'national' && !isNational) return false;
-      if (parkTypeFilter === 'state' && isNational) return false;
+      return true;
+    });
+  }, [activeFilter, allParks, nationalParkIds, nearMeParkIds]);
 
+  const categoryVisitedCount = useMemo(
+    () => categoryParks.filter((park) => hasVisitedUI(park.id)).length,
+    [categoryParks, hasVisitedUI],
+  );
+
+  const mappedParks = useMemo(() => {
+    return categoryParks.filter((park) => {
       if (mapFilter === 'all') return true;
       if (mapFilter === 'visited') return hasVisitedUI(park.id);
       return !hasVisitedUI(park.id);
     });
-  }, [activeFilter, mapFilter, parkTypeFilter, hasVisitedUI, allParks, nationalParkIds, nearMeParkIds]);
+  }, [categoryParks, mapFilter, hasVisitedUI]);
 
-  // Thousands of state-park pins would stall the map. National + visited pins always render. Unvisited state
-  // parks render within the viewport once zoomed to roughly a state — or, when the user explicitly asks for
-  // state parks, the largest ones nationwide so the filter never shows an empty map.
+  // Thousands of state-park pins would stall the map, so unvisited state parks render only in the viewport.
   const STATE_PIN_ZOOM_DELTA = 7;
   const MAX_STATE_PINS = 350;
   const markerParks = useMemo(() => {
     const zoomedIn = mapRegion.latitudeDelta <= STATE_PIN_ZOOM_DELTA;
-    const wantsState = parkTypeFilter === 'state' || activeFilter === 'near';
+    const wantsState = activeFilter !== 'national';
     const latPad = mapRegion.latitudeDelta * 0.6;
     const lngPad = mapRegion.longitudeDelta * 0.6;
     const inView = (p: NationalPark) =>
@@ -341,10 +342,12 @@ export default function ExploreScreen() {
     const shown = statePins.slice(0, MAX_STATE_PINS);
     return {
       parks: [...always, ...shown],
-      hiddenStateParks: !zoomedIn && !wantsState && mappedParks.length > always.length,
+      hiddenStateParks: mappedParks.some((p) =>
+        !nationalParkIds.has(p.id) && !hasVisitedUI(p.id) && !inView(p)
+      ),
       truncated: statePins.length > shown.length,
     };
-  }, [mappedParks, mapRegion, nationalParkIds, hasVisitedUI, activeFilter, parkTypeFilter]);
+  }, [mappedParks, mapRegion, nationalParkIds, hasVisitedUI, activeFilter]);
 
   function zoomMap(multiplier: number) {
     const next: Region = {
@@ -362,6 +365,23 @@ export default function ExploreScreen() {
       return;
     }
     router.push(`/park/${park.id}`);
+  }
+
+  function selectParkOnMap(park: NationalPark) {
+    const nextRegion: Region = {
+      latitude: park.lat,
+      longitude: park.lng,
+      latitudeDelta: 4,
+      longitudeDelta: 4,
+    };
+    setActiveFilter('state');
+    setMapFilter('all');
+    setPrimaryView('discover');
+    setDiscoveryView('map');
+    setSearchText('');
+    setSelectedMapPark(park);
+    setMapRegion(nextRegion);
+    setTimeout(() => mapRef.current?.animateToRegion(nextRegion, 250), 50);
   }
 
   // Same map in two homes: the 280pt card on the tab, and a full-screen modal. Region state is shared.
@@ -495,6 +515,27 @@ export default function ExploreScreen() {
     </View>
   );
 
+  const renderDiscoveryFilters = () => (
+    <View style={styles.mapFilterRow}>
+        {(['all', 'visited', 'unvisited'] as const).map((key) => {
+          const label = key === 'all' ? 'All' : key === 'visited' ? 'Visited' : 'Not visited';
+          const active = mapFilter === key;
+          return (
+            <TouchableOpacity
+              key={key}
+              style={[styles.mapFilterPill, active && styles.mapFilterPillActive]}
+              activeOpacity={0.7}
+              onPress={() => setMapFilter(key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text style={[styles.mapFilterPillText, active && styles.mapFilterPillTextActive]}>{label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView
@@ -559,17 +600,7 @@ export default function ExploreScreen() {
                           router.push(`/park/${park.id}`);
                           return;
                         }
-                        // State parks have no detail page yet: drop the user on the map with it selected.
-                        const nextRegion: Region = {
-                          latitude: park.lat,
-                          longitude: park.lng,
-                          latitudeDelta: 4,
-                          longitudeDelta: 4,
-                        };
-                        setSearchText('');
-                        setSelectedMapPark(park);
-                        setMapRegion(nextRegion);
-                        setTimeout(() => mapRef.current?.animateToRegion(nextRegion, 250), 50);
+                        selectParkOnMap(park);
                       }}
                     >
                       <View style={[styles.parkResultIcon, !isNational && styles.parkResultIconState]}>
@@ -618,6 +649,29 @@ export default function ExploreScreen() {
         ) : null}
 
         {!isSearching ? (
+        <>
+        <View style={styles.primaryViewToggle}>
+          {([
+            { key: 'discover', label: 'Discover' },
+            { key: 'your-parks', label: 'Your Parks' },
+          ] as const).map(({ key, label }) => {
+            const active = primaryView === key;
+            return (
+              <TouchableOpacity
+                key={key}
+                style={[styles.primaryViewButton, active && styles.primaryViewButtonActive]}
+                activeOpacity={0.8}
+                onPress={() => setPrimaryView(key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.primaryViewButtonText, active && styles.primaryViewButtonTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {primaryView === 'discover' ? (
         <>
         {/* Filter Chips */}
         <ScrollView
@@ -669,13 +723,9 @@ export default function ExploreScreen() {
           </View>
         ) : null}
 
-          <View style={styles.progressHeroWrap}>
-            <ProgressHero nationalVisited={nationalVisitedCount} variant="flat" />
-          </View>
-
           <View style={styles.nextAdventureCard}>
             <View style={styles.nextAdventureTitleRow}>
-              <Text style={styles.nextAdventureTitle}>Next up for you</Text>
+              <Text style={styles.nextAdventureTitle}>A park to explore</Text>
               {nextAdventurePark ? (
                 <View style={styles.nextAdventureReasonPill}>
                   <Text style={styles.nextAdventureReasonPillText}>{nextAdventureReason}</Text>
@@ -725,11 +775,37 @@ export default function ExploreScreen() {
             )}
           </View>
 
+        <View style={styles.discoveryViewToggle}>
+          {([
+            { key: 'map', label: 'Map', icon: 'map-outline' },
+            { key: 'list', label: 'List', icon: 'list-outline' },
+          ] as const).map(({ key, label, icon }) => {
+            const active = discoveryView === key;
+            return (
+              <TouchableOpacity
+                key={key}
+                style={[styles.discoveryViewButton, active && styles.discoveryViewButtonActive]}
+                activeOpacity={0.8}
+                onPress={() => {
+                  if (key === 'list') setSelectedMapPark(null);
+                  setDiscoveryView(key);
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Ionicons name={icon} size={17} color={active ? C.onPrimary : C.onSurfaceVariant} />
+                <Text style={[styles.discoveryViewButtonText, active && styles.discoveryViewButtonTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {discoveryView === 'map' ? (
         <View style={styles.mapSection}>
           <View style={styles.mapHeader}>
             <View>
-              <Text style={styles.mapTitle}>All Parks Map</Text>
-              <Text style={styles.mapSubtitle}>{visitedCount} visited · {Math.max(0, allParks.length - visitedCount)} remaining</Text>
+              <Text style={styles.mapTitle}>Explore the map</Text>
+              <Text style={styles.mapSubtitle}>{categoryVisitedCount} visited · {categoryParks.length - categoryVisitedCount} remaining</Text>
             </View>
             <View style={styles.mapLegend}>
               <View style={styles.legendRow}>
@@ -738,53 +814,68 @@ export default function ExploreScreen() {
               </View>
               <View style={styles.legendRow}>
                 <View style={[styles.legendDot, { backgroundColor: C.outlineVariant }]} />
-                <Text style={styles.legendText}>To Visit</Text>
+                <Text style={styles.legendText}>Not visited</Text>
               </View>
             </View>
           </View>
-
-          <View style={styles.mapFilterRow}>
-            {(['all', 'visited', 'unvisited'] as const).map((key) => {
-              const label = key === 'all' ? 'All' : key === 'visited' ? 'Visited' : 'To Visit';
-              const active = mapFilter === key;
-              return (
-                <TouchableOpacity
-                  key={key}
-                  style={[styles.mapFilterPill, active && styles.mapFilterPillActive]}
-                  activeOpacity={0.7}
-                  onPress={() => setMapFilter(key)}
-                >
-                  <Text style={[styles.mapFilterPillText, active && styles.mapFilterPillTextActive]}>{label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <View style={styles.mapFilterRow}>
-            {(['all', 'national', 'state'] as const).map((key) => {
-              const label = key === 'all' ? 'All Parks' : key === 'national' ? 'National' : 'State';
-              const active = parkTypeFilter === key;
-              return (
-                <TouchableOpacity
-                  key={key}
-                  style={[styles.mapFilterPill, active && styles.mapFilterPillActive]}
-                  activeOpacity={0.7}
-                  onPress={() => setParkTypeFilter(key)}
-                >
-                  <Text style={[styles.mapFilterPillText, active && styles.mapFilterPillTextActive]}>{label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
+          {renderDiscoveryFilters()}
           {renderMap(false)}
         </View>
-
-            <View style={styles.checklistCard}>
+        ) : (
+          <View style={styles.mapSection}>
+            <View style={styles.mapHeader}>
+              <View>
+                <Text style={styles.mapTitle}>Browse parks</Text>
+                <Text style={styles.mapSubtitle}>{mappedParks.length} parks match these filters</Text>
+              </View>
+            </View>
+            {renderDiscoveryFilters()}
+            {mappedParks.slice(0, 100).map((park) => {
+              const isNational = nationalParkIds.has(park.id);
+              return (
+                <TouchableOpacity
+                  key={park.id}
+                  style={styles.parkResultCard}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    if (isNational) openParkDetails(park);
+                    else selectParkOnMap(park);
+                  }}
+                >
+                  <View style={[styles.parkResultIcon, !isNational && styles.parkResultIconState]}>
+                    <MaterialCommunityIcons name={isNational ? 'pine-tree' : 'tree-outline'} size={20} color={isNational ? C.primary : C.tertiary} />
+                  </View>
+                  <View style={styles.parkResultBody}>
+                    <Text style={styles.parkResultName}>{park.name}</Text>
+                    <Text style={styles.parkResultState}>{isNational ? 'National Park' : 'State Park'} · {stateDisplayName(park.state)}</Text>
+                  </View>
+                  {hasVisitedUI(park.id) ? (
+                    <View style={styles.parkResultVisited}>
+                      <Ionicons name="checkmark-circle" size={14} color={C.primary} />
+                      <Text style={styles.parkResultVisitedText}>Visited</Text>
+                    </View>
+                  ) : (
+                    <Ionicons name="chevron-forward" size={18} color={C.outlineVariant} />
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+            {mappedParks.length > 100 ? (
+              <Text style={styles.listLimitHint}>Showing the first 100. Use search above to find a specific park.</Text>
+            ) : null}
+          </View>
+        )}
+        </>
+        ) : (
+          <>
+          <View style={styles.progressHeroWrap}>
+            <ProgressHero nationalVisited={nationalVisitedCount} variant="flat" />
+          </View>
+          <View style={styles.checklistCard}>
               <View style={styles.checklistHeader}>
                 <View style={styles.checklistTitleWrap}>
                     <Text style={styles.checklistTitle}>Your Parks</Text>
-                    <Text style={styles.checklistSubtitle}>{nationalVisitedCount} visited • {parksToGo} to go</Text>
+                    <Text style={styles.checklistSubtitle}>{nationalVisitedCount} of 63 national parks visited</Text>
                 </View>
                 <View style={styles.checklistPills}>
                   <TouchableOpacity
@@ -816,7 +907,10 @@ export default function ExploreScreen() {
                     key={`${visitView}_${park.id}`}
                     style={styles.checklistRow}
                     activeOpacity={0.8}
-                    onPress={() => router.push(`/park/${park.id}`)}
+                    onPress={() => {
+                      if (nationalParkIds.has(park.id)) openParkDetails(park);
+                      else selectParkOnMap(park);
+                    }}
                   >
                     <Text style={styles.checklistParkName}>{park.name}</Text>
                     <View style={styles.checklistRight}>
@@ -838,7 +932,9 @@ export default function ExploreScreen() {
                   </View>
                 )}
               </View>
-            </View>
+          </View>
+          </>
+        )}
         </>
         ) : null}
 
@@ -966,11 +1062,71 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: C.onSurface,
   },
+  primaryViewToggle: {
+    flexDirection: 'row',
+    marginHorizontal: 20,
+    marginTop: 14,
+    padding: 4,
+    borderRadius: 12,
+    backgroundColor: C.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: C.outlineVariant,
+  },
+  primaryViewButton: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9,
+  },
+  primaryViewButtonActive: {
+    backgroundColor: C.primary,
+  },
+  primaryViewButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: C.onSurfaceVariant,
+  },
+  primaryViewButtonTextActive: {
+    color: C.onPrimary,
+  },
   chipsRow: {
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 8,
     gap: 8,
+  },
+  discoveryViewToggle: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    gap: 8,
+    marginTop: 12,
+    marginBottom: 4,
+  },
+  discoveryViewButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minWidth: 104,
+    minHeight: 38,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: C.outlineVariant,
+    backgroundColor: C.surfaceContainerLow,
+  },
+  discoveryViewButtonActive: {
+    backgroundColor: C.primary,
+    borderColor: C.primary,
+  },
+  discoveryViewButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: C.onSurfaceVariant,
+  },
+  discoveryViewButtonTextActive: {
+    color: C.onPrimary,
   },
   nearMePanel: {
     marginHorizontal: 20,
@@ -1172,6 +1328,13 @@ const styles = StyleSheet.create({
   mapFilterRow: {
     flexDirection: 'row',
     gap: 8,
+  },
+  listLimitHint: {
+    paddingHorizontal: 4,
+    paddingVertical: 6,
+    fontSize: 12,
+    lineHeight: 17,
+    color: C.onSurfaceVariant,
   },
   mapFilterPill: {
     paddingHorizontal: 10,
