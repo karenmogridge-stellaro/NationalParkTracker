@@ -1,6 +1,6 @@
 /**
  * Notable / popular trails per national park with estimated distances.
- * Keyed by npsCode (matches PARKS[].npsCode from parksData.ts).
+ * Keyed by npsCode (matches PARKS[].npsCode from parksData.ts); state parks are keyed by park id.
  * Parks without entries default to free-text trail input in LogOutingSheet.
  */
 export interface Trail {
@@ -386,6 +386,213 @@ export const PARK_TRAILS: Record<string, Trail[]> = {
     { name: 'Playa Trail', miles: 2.5 },
     { name: 'Interdune Boardwalk', miles: 0.5 },
   ],
+  // American Samoa
+  npsa: [
+    { name: 'Mount \'Alava Trail', miles: 7.0 },
+    { name: 'Mount \'Alava Adventure Trail', miles: 5.6 },
+    { name: 'Tuafanua Trail', miles: 2.2 },
+    { name: 'World War II Heritage Trail', miles: 1.7 },
+    { name: 'Lower Sauma Ridge Trail', miles: 0.4 },
+    { name: 'Pola Island Trail', miles: 0.1 },
+    { name: 'Si\'u Point Trail', miles: 5.7 },
+    { name: 'Tumu Mountain Trail', miles: 5.5 },
+  ],
+  // Biscayne
+  bisc: [
+    { name: 'Spite Highway Trail', miles: 12.0 },
+    { name: 'Elliott Key Loop Trail', miles: 1.1 },
+    { name: 'Convoy Point Jetty Trail', miles: 0.8 },
+    { name: 'Adams Key Trail', miles: 0.5 },
+    { name: 'Boca Chita Key Trail', miles: 0.5 },
+  ],
+  // Carlsbad Caverns
+  cave: [
+    { name: 'Natural Entrance Trail', miles: 1.3 },
+    { name: 'Big Room Trail', miles: 1.3 },
+    { name: 'Rattlesnake Canyon Trail', miles: 6.0 },
+    { name: 'Old Guano Road Trail', miles: 7.4 },
+    { name: 'Slaughter Canyon Cave Trail', miles: 1.0 },
+    { name: 'Chihuahuan Desert Nature Trail', miles: 0.5 },
+  ],
+  // Congaree
+  cong: [
+    { name: 'Boardwalk Loop Trail', miles: 2.6 },
+    { name: 'Weston Lake Loop Trail', miles: 4.5 },
+    { name: 'Oakridge Trail', miles: 7.1 },
+    { name: 'River Trail', miles: 11.1 },
+    { name: 'Kingsnake Trail', miles: 12.0 },
+    { name: 'Bluff Trail', miles: 1.8 },
+    { name: 'Sims Trail', miles: 3.2 },
+    { name: 'Bates Ferry Trail', miles: 2.2 },
+    { name: 'Fork Swamp Trail', miles: 0.6 },
+  ],
+  // Dry Tortugas
+  drto: [
+    { name: 'Fort Jefferson Loop', miles: 0.5 },
+    { name: 'Moat Wall Walk', miles: 0.6 },
+    { name: 'Bush Key Trail', miles: 1.0 },
+  ],
+  // Glacier Bay
+  glba: [
+    { name: 'Forest Trail', miles: 1.0 },
+    { name: 'Bartlett River Trail', miles: 4.0 },
+    { name: 'Bartlett Lake Trail', miles: 8.0 },
+    { name: 'Tlingit Trail', miles: 1.0 },
+  ],
+  // Great Basin
+  grba: [
+    { name: 'Wheeler Peak Summit Trail', miles: 8.6 },
+    { name: 'Bristlecone Trail', miles: 2.8 },
+    { name: 'Bristlecone and Glacier Trail', miles: 4.6 },
+    { name: 'Alpine Lakes Loop Trail', miles: 2.7 },
+    { name: 'Lehman Creek Trail', miles: 6.8 },
+    { name: 'Baker Lake Trail', miles: 12.0 },
+    { name: 'Mountain View Nature Trail', miles: 0.3 },
+    { name: 'Sky Islands Forest Trail', miles: 0.4 },
+  ],
+  // Hot Springs
+  hosp: [
+    { name: 'Sunset Trail', miles: 10.0 },
+    { name: 'Hot Springs Mountain Trail', miles: 1.7 },
+    { name: 'Goat Rock Trail', miles: 1.1 },
+    { name: 'Dead Chief Trail', miles: 1.4 },
+    { name: 'West Mountain Trail', miles: 1.2 },
+    { name: 'Gulpha Gorge Trail', miles: 0.6 },
+    { name: 'Peak Trail', miles: 0.6 },
+    { name: 'Grand Promenade', miles: 0.5 },
+  ],
+  // Indiana Dunes
+  indu: [
+    { name: 'Cowles Bog Trail', miles: 4.7 },
+    { name: 'West Beach Loop Trails', miles: 3.4 },
+    { name: 'Dune Succession Trail', miles: 0.9 },
+    { name: 'Paul H. Douglas Trail', miles: 3.4 },
+    { name: 'Little Calumet River Trail', miles: 3.4 },
+    { name: 'Glenwood Dunes Trail', miles: 6.8 },
+    { name: 'Heron Rookery Trail', miles: 3.3 },
+    { name: 'Tolleston Dunes Trail', miles: 2.9 },
+    { name: 'Great Marsh Trail', miles: 1.3 },
+    { name: 'Mount Baldy Beach Trail', miles: 0.8 },
+    { name: 'Dune Ridge Trail', miles: 0.7 },
+  ],
+  // Isle Royale
+  isro: [
+    { name: 'Greenstone Ridge Trail', miles: 40.0 },
+    { name: 'Minong Ridge Trail', miles: 26.0 },
+    { name: 'Feldtmann Lake Trail', miles: 17.0 },
+    { name: 'Mount Franklin Trail', miles: 10.0 },
+    { name: 'Huginnin Cove Loop', miles: 9.4 },
+    { name: 'Stoll Memorial Trail to Scoville Point', miles: 4.2 },
+    { name: 'Suzy\'s Cave Loop', miles: 3.8 },
+    { name: 'Lookout Louise Trail', miles: 2.0 },
+    { name: 'Windigo Nature Trail', miles: 1.2 },
+  ],
+  // Katmai
+  katm: [
+    { name: 'Brooks Falls Trail', miles: 2.4 },
+    { name: 'Dumpling Mountain Trail', miles: 3.0 },
+    { name: 'Ukak Falls Trail', miles: 3.4 },
+    { name: 'Cultural Site Trail', miles: 0.2 },
+  ],
+  // Lake Clark
+  lacl: [
+    { name: 'Tanalian Falls Trail', miles: 4.0 },
+    { name: 'Kontrashibuna Lake Trail', miles: 5.0 },
+    { name: 'Tanalian Mountain Trail', miles: 8.2 },
+    { name: 'Beaver Pond Loop', miles: 3.2 },
+  ],
+  // Lassen Volcanic
+  lavo: [
+    { name: 'Lassen Peak Trail', miles: 5.0 },
+    { name: 'Bumpass Hell Trail', miles: 3.0 },
+    { name: 'Kings Creek Falls Trail', miles: 2.7 },
+    { name: 'Cinder Cone Trail', miles: 4.0 },
+    { name: 'Manzanita Lake Loop', miles: 1.8 },
+    { name: 'Brokeoff Mountain Trail', miles: 7.4 },
+    { name: 'Mill Creek Falls Trail', miles: 3.8 },
+    { name: 'Devils Kitchen Trail', miles: 4.2 },
+    { name: 'Chaos Crags Trail', miles: 4.0 },
+    { name: 'Terrace, Shadow and Cliff Lakes Trail', miles: 4.0 },
+    { name: 'Boiling Springs Lake Trail', miles: 3.0 },
+    { name: 'Paradise Meadow Trail', miles: 2.8 },
+    { name: 'Ridge Lakes Trail', miles: 2.0 },
+  ],
+  // Mammoth Cave
+  maca: [
+    { name: 'Green River Bluffs Trail', miles: 1.3 },
+    { name: 'Cedar Sink Trail', miles: 1.6 },
+    { name: 'Heritage Trail', miles: 0.8 },
+    { name: 'River Styx Spring Trail', miles: 0.6 },
+    { name: 'Echo River Spring Trail', miles: 0.6 },
+    { name: 'Turnhole Bend Nature Trail', miles: 0.5 },
+    { name: 'Sloan\'s Crossing Pond Walk', miles: 0.4 },
+    { name: 'Sand Cave Trail', miles: 0.2 },
+    { name: 'Sal Hollow Trail', miles: 8.6 },
+    { name: 'Mammoth Cave Railroad Bike and Hike Trail', miles: 9.0 },
+  ],
+  // New River Gorge
+  neri: [
+    { name: 'Long Point Trail', miles: 3.2 },
+    { name: 'Endless Wall Trail', miles: 2.4 },
+    { name: 'Grandview Rim Trail', miles: 3.2 },
+    { name: 'Castle Rock Trail', miles: 0.6 },
+    { name: 'Kaymoor Miners Trail', miles: 2.0 },
+    { name: 'Bridge Trail', miles: 1.7 },
+    { name: 'Glade Creek Trail', miles: 11.2 },
+    { name: 'Southside Trail', miles: 14.0 },
+    { name: 'Rend Trail', miles: 6.4 },
+    { name: 'Sandstone Falls Boardwalk', miles: 0.5 },
+    { name: 'Canyon Rim Boardwalk', miles: 0.2 },
+  ],
+  // North Cascades
+  noca: [
+    { name: 'Cascade Pass Trail', miles: 7.4 },
+    { name: 'Sahale Arm Trail', miles: 12.0 },
+    { name: 'Maple Pass Loop', miles: 7.2 },
+    { name: 'Hidden Lake Lookout Trail', miles: 8.0 },
+    { name: 'Thornton Lakes Trail', miles: 10.4 },
+    { name: 'Sourdough Mountain Trail', miles: 10.4 },
+    { name: 'Fourth of July Pass Trail', miles: 10.0 },
+    { name: 'Desolation Peak Trail', miles: 9.4 },
+    { name: 'Diablo Lake Trail', miles: 7.6 },
+    { name: 'Easy Pass Trail', miles: 7.0 },
+    { name: 'Pyramid Lake Trail', miles: 4.2 },
+    { name: 'Thunder Knob Trail', miles: 3.6 },
+    { name: 'River Loop Trail', miles: 1.8 },
+    { name: 'Ross Dam Trail', miles: 1.6 },
+    { name: 'Ladder Creek Falls Trail', miles: 0.4 },
+    { name: 'Trail of the Cedars', miles: 0.3 },
+  ],
+  // Virgin Islands
+  viis: [
+    { name: 'Reef Bay Trail', miles: 4.4 },
+    { name: 'Ram Head Trail', miles: 2.0 },
+    { name: 'Lind Point Trail', miles: 2.2 },
+    { name: 'Caneel Hill Trail', miles: 4.8 },
+    { name: 'Cinnamon Bay Trail', miles: 2.2 },
+    { name: 'Cinnamon Bay Nature Loop', miles: 0.5 },
+    { name: 'Johnny Horn Trail', miles: 3.6 },
+    { name: 'Brown Bay Trail', miles: 3.2 },
+    { name: 'Bordeaux Mountain Trail', miles: 2.4 },
+    { name: 'Leinster Bay Trail', miles: 1.6 },
+    { name: 'Francis Bay Trail', miles: 1.0 },
+    { name: 'Yawzi Point Trail', miles: 0.6 },
+    { name: 'Drunk Bay Trail', miles: 0.6 },
+    { name: 'Salt Pond Bay Trail', miles: 0.4 },
+    { name: 'Peace Hill Trail', miles: 0.2 },
+  ],
+  // Wrangell–St. Elias
+  wrst: [
+    { name: 'Root Glacier Trail', miles: 4.0 },
+    { name: 'Bonanza Mine Trail', miles: 9.0 },
+    { name: 'Jumbo Mine Trail', miles: 10.0 },
+    { name: 'Erie Mine Trail', miles: 8.0 },
+    { name: 'Skookum Volcano Trail', miles: 5.0 },
+    { name: 'Caribou Creek Trail', miles: 6.0 },
+    { name: 'Dixie Pass Trail', miles: 24.0 },
+    { name: 'Crystalline Hills Trail', miles: 2.5 },
+    { name: 'Boreal Forest Trail', miles: 0.5 },
+  ],
   // State Parks
   // Gulf State Park, AL
   sp_al_1: [
@@ -451,6 +658,17 @@ export const PARK_TRAILS: Record<string, Trail[]> = {
     { name: 'Borrego Palm Canyon Trail', miles: 3.0 },
     { name: 'Visitor Center Loop', miles: 0.5 },
     { name: 'Slot Canyon Trail', miles: 2.5 },
+  ],
+  // Henry W. Coe State Park, CA
+  sp_ca_henry_w_coe_state_park: [
+    { name: 'Corral Trail', miles: 0.6 },
+    { name: 'Forest Trail', miles: 1.1 },
+    { name: 'Springs Trail', miles: 1.3 },
+    { name: 'Monument Trail', miles: 0.9 },
+    { name: 'Flat Frog Trail', miles: 2.3 },
+    { name: 'Frog Lake Loop', miles: 5.0 },
+    { name: 'China Hole Loop', miles: 10.0 },
+    { name: 'Mount Sizer Loop', miles: 15.0 },
   ],
   // Roxborough State Park, CO
   sp_co_1: [

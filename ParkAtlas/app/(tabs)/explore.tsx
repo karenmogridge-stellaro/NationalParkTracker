@@ -25,7 +25,7 @@ import { PARKS, NationalPark } from '../../data/parksData';
 import { STATE_PARKS } from '../../data/stateParksData';
 import { useVisitedParks } from '../../hooks/useVisitedParks';
 import { useWishlist } from '@/hooks/useWishlist';
-import { matchesWildcardQuery, stateDisplayName, stateNameFromCode } from '@/utils/search';
+import { matchesWildcardQuery, nonNpsPlaceHint, stateDisplayName, stateNameFromCode } from '@/utils/search';
 
 const NEAR_ME_RADIUS_MILES = 150;
 const NEAR_ME_RADIUS_KM = NEAR_ME_RADIUS_MILES * 1.60934;
@@ -33,12 +33,19 @@ const NEAR_ME_RADIUS_KM = NEAR_ME_RADIUS_MILES * 1.60934;
 const FILTERS = [
   { key: 'near',     label: 'Near Me' },
   { key: 'national', label: 'National Parks' },
-  { key: 'to-visit', label: 'To Visit' },
-  { key: 'visited',  label: 'Visited' },
+  { key: 'state',    label: 'State Parks' },
+  { key: 'all',      label: 'All Parks' },
 ] as const;
 
 export default function ExploreScreen() {
-  const [activeFilter, setActiveFilter] = useState<(typeof FILTERS)[number]['key']>('national');
+  // Dev-only ?fullscreen=1 opens the map modal and ?filter=near preselects Near Me, for screenshot tooling.
+  const devParams = useLocalSearchParams<{ fullscreen?: string; filter?: string }>();
+  const [activeFilter, setActiveFilter] = useState<(typeof FILTERS)[number]['key']>(
+    __DEV__ && devParams.filter === 'near' ? 'near' : 'national',
+  );
+  const [nearMeEditing, setNearMeEditing] = useState(false);
+  const [primaryView, setPrimaryView] = useState<'discover' | 'your-parks'>('discover');
+  const [discoveryView, setDiscoveryView] = useState<'map' | 'list'>('map');
   const [searchText, setSearchText] = useState('');
   const [visitView, setVisitView] = useState<'visited' | 'unvisited'>('unvisited');
   const [mapFilter, setMapFilter] = useState<'all' | 'visited' | 'unvisited'>('all');
@@ -62,12 +69,7 @@ export default function ExploreScreen() {
   const mapRef = React.useRef<MapView | null>(null);
   const fullMapRef = React.useRef<MapView | null>(null);
   const insets = useSafeAreaInsets();
-  // Dev-only ?fullscreen=1 opens the map modal for screenshot tooling.
-  const devParams = useLocalSearchParams<{ fullscreen?: string; type?: string }>();
   const [mapFullscreen, setMapFullscreen] = useState(__DEV__ && devParams.fullscreen === '1');
-  const [parkTypeFilter, setParkTypeFilter] = useState<'all' | 'national' | 'state'>(
-    __DEV__ && (devParams.type === 'state' || devParams.type === 'national') ? devParams.type : 'all',
-  );
   const { hasVisited, logVisit } = useVisitedParks();
   const toast = useToast();
 
@@ -150,6 +152,7 @@ export default function ExploreScreen() {
       setNearMeZipCode(normalized);
       setNearMeLocationSource('zip');
       setNearMeStatus('ready');
+      setNearMeEditing(false);
     } catch {
       setNearMeStatus('error');
       setNearMeZipError('Unable to look up ZIP code. Try again.');
@@ -157,6 +160,7 @@ export default function ExploreScreen() {
   }, [nearMeZipInput]);
 
   const useDeviceLocation = useCallback(async () => {
+    setNearMeEditing(false);
     await ensureNearMeLocation(true);
   }, [ensureNearMeLocation]);
 
@@ -168,16 +172,20 @@ export default function ExploreScreen() {
 
   async function toggleChecklistPark(parkId: string) {
     haptic.select();
-    await toggleWishlist(parkId);
+    try {
+      await toggleWishlist(parkId);
+    } catch {
+      toast.error("Couldn't update your list. Try again.");
+    }
   }
 
   async function markParkVisited(park: NationalPark) {
     if (hasVisitedUI(park.id)) return;
-    if (!checklistIds.includes(park.id)) {
-      await persistChecklist([...checklistIds, park.id]);
-    }
-    setOptimisticVisitedIds((prev) => (prev.includes(park.id) ? prev : [...prev, park.id]));
     try {
+      if (!checklistIds.includes(park.id)) {
+        await persistChecklist([...checklistIds, park.id]);
+      }
+      setOptimisticVisitedIds((prev) => (prev.includes(park.id) ? prev : [...prev, park.id]));
       await logVisit(park.id, park.name, '', { dateUnknown: true });
       // National parks trigger the celebration overlay; state parks just get a toast.
       if (park.type === 'state') toast.success(`${park.name} marked visited`, { icon: 'checkmark-done' });
@@ -195,7 +203,6 @@ export default function ExploreScreen() {
     return allParks.filter((p) => matchesWildcardQuery(q, [p.name, p.state, stateNameFromCode(p.state), p.npsCode]));
   }, [searchText, isSearching, allParks]);
 
-  const visitedCount = useMemo(() => allParks.filter((p) => hasVisitedUI(p.id)).length, [hasVisitedUI, allParks]);
   const checklistParksAll = useMemo(() => {
     const set = new Set(checklistIds);
     return allParks.filter((park) => set.has(park.id));
@@ -203,16 +210,15 @@ export default function ExploreScreen() {
 
   const checklistParks = useMemo(() => {
     if (visitView === 'visited') {
-      return allParks.filter((park) => hasVisitedUI(park.id)).slice(0, 8);
+      return allParks.filter((park) => hasVisitedUI(park.id));
     }
-    return checklistParksAll.filter((park) => !hasVisitedUI(park.id)).slice(0, 8);
+    return checklistParksAll.filter((park) => !hasVisitedUI(park.id));
   }, [visitView, hasVisitedUI, checklistParksAll, allParks]);
 
   const nationalVisitedCount = useMemo(
     () => PARKS.filter((park) => hasVisitedUI(park.id)).length,
     [hasVisitedUI],
   );
-  const parksToGo = Math.max(0, PARKS.length - nationalVisitedCount);
 
   const nearMeRankedEntries = useMemo(() => {
     if (!userLocation) return [] as { park: NationalPark; distance: number }[];
@@ -245,24 +251,24 @@ export default function ExploreScreen() {
     return allParks.find((park) => !hasVisitedUI(park.id)) ?? null;
   }, [nearMeRankedParks, checklistParksAll, allParks, hasVisitedUI]);
 
-  const nextAdventureDistanceKm = useMemo(() => {
+  const nextAdventureDistanceMiles = useMemo(() => {
     if (!nextAdventurePark) return null;
     const match = nearMeRankedEntries.find((entry) => entry.park.id === nextAdventurePark.id);
-    return match ? Math.round(match.distance) : null;
+    return match ? Math.round(match.distance / 1.60934) : null;
   }, [nearMeRankedEntries, nextAdventurePark]);
 
   const nextAdventureReason = useMemo(() => {
     if (!nextAdventurePark) return '';
     const isNearby = nearMeRankedParks.some((park) => park.id === nextAdventurePark.id);
     if (isNearby) {
-      return nextAdventureDistanceKm !== null
-        ? `Nearest unvisited park (${nextAdventureDistanceKm} km away)`
-        : 'Picked because it is near you';
+      return nextAdventureDistanceMiles !== null
+        ? `Nearest unvisited · ${nextAdventureDistanceMiles} mi away`
+        : 'Nearest unvisited park';
     }
+    const state = stateDisplayName(nextAdventurePark.state);
     const isFromList = checklistParksAll.some((park) => park.id === nextAdventurePark.id);
-    if (isFromList) return 'Picked from your To Visit list';
-    return 'Picked from all unvisited parks';
-  }, [nextAdventurePark, nearMeRankedParks, checklistParksAll, nextAdventureDistanceKm]);
+    return `${state} · ${isFromList ? 'On your To Visit list' : 'Not visited yet'}`;
+  }, [nextAdventurePark, nearMeRankedParks, checklistParksAll, nextAdventureDistanceMiles]);
 
   const checklistPickerParks = useMemo(() => {
     const q = checklistSearchText.trim();
@@ -277,17 +283,13 @@ export default function ExploreScreen() {
         ? `Looking up ZIP ${nearMeZipInput.trim() || nearMeZipCode || ''}...`
         : 'Finding parks near you...';
     }
-    if (nearMeStatus === 'denied') return 'Location permission denied. Enter a ZIP code or retry device location.';
-    if (nearMeStatus === 'error') return nearMeZipError || 'Unable to determine location. Enter a ZIP code or retry.';
+    if (nearMeStatus === 'denied') return 'Location is off. Enter a ZIP code instead.';
+    if (nearMeStatus === 'error') return nearMeZipError || 'Couldn’t find your location. Enter a ZIP code.';
     if (nearMeStatus === 'ready' && nearMeParkIds) {
-      const sourceLabel = nearMeLocationSource === 'zip' && nearMeZipCode
-        ? `Using ZIP ${nearMeZipCode}`
-        : nearMeZipCode
-          ? `Using device location (ZIP ${nearMeZipCode})`
-          : 'Using device location';
-      return `${sourceLabel} · Showing ${nearMeParkIds.size} nearest parks within ${NEAR_ME_RADIUS_MILES} mi.`;
+      const count = nearMeParkIds.size;
+      return `${nearMeZipCode ? `Near ${nearMeZipCode}` : 'Near you'} · ${count} ${count === 1 ? 'park' : 'parks'} nearby`;
     }
-    return 'Enter a ZIP code or use device location to find nearby parks.';
+    return 'Enter a ZIP code to find nearby parks.';
   }, [
     activeFilter,
     nearMeStatus,
@@ -298,34 +300,38 @@ export default function ExploreScreen() {
     nearMeZipError,
   ]);
 
-  const mappedParks = useMemo(() => {
+  const categoryParks = useMemo(() => {
     return allParks.filter((park) => {
       const isNational = nationalParkIds.has(park.id);
 
-      if (activeFilter === 'near' && nearMeParkIds && !nearMeParkIds.has(park.id)) return false;
+      if (activeFilter === 'near' && !nearMeParkIds?.has(park.id)) return false;
 
-      // The tab's default "National Parks" chip must not veto an explicit State/All choice on the map toggle.
-      if (activeFilter === 'national' && !isNational && parkTypeFilter === 'all') return false;
-      if (activeFilter === 'to-visit' && hasVisitedUI(park.id)) return false;
-      if (activeFilter === 'visited' && !hasVisitedUI(park.id)) return false;
+      if (activeFilter === 'national' && !isNational) return false;
+      if (activeFilter === 'state' && isNational) return false;
 
-      if (parkTypeFilter === 'national' && !isNational) return false;
-      if (parkTypeFilter === 'state' && isNational) return false;
+      return true;
+    });
+  }, [activeFilter, allParks, nationalParkIds, nearMeParkIds]);
 
+  const categoryVisitedCount = useMemo(
+    () => categoryParks.filter((park) => hasVisitedUI(park.id)).length,
+    [categoryParks, hasVisitedUI],
+  );
+
+  const mappedParks = useMemo(() => {
+    return categoryParks.filter((park) => {
       if (mapFilter === 'all') return true;
       if (mapFilter === 'visited') return hasVisitedUI(park.id);
       return !hasVisitedUI(park.id);
     });
-  }, [activeFilter, mapFilter, parkTypeFilter, hasVisitedUI, allParks, nationalParkIds, nearMeParkIds]);
+  }, [categoryParks, mapFilter, hasVisitedUI]);
 
-  // Thousands of state-park pins would stall the map. National + visited pins always render. Unvisited state
-  // parks render within the viewport once zoomed to roughly a state — or, when the user explicitly asks for
-  // state parks, the largest ones nationwide so the filter never shows an empty map.
+  // Thousands of state-park pins would stall the map, so unvisited state parks render only in the viewport.
   const STATE_PIN_ZOOM_DELTA = 7;
   const MAX_STATE_PINS = 350;
   const markerParks = useMemo(() => {
     const zoomedIn = mapRegion.latitudeDelta <= STATE_PIN_ZOOM_DELTA;
-    const wantsState = parkTypeFilter === 'state' || activeFilter === 'near';
+    const wantsState = activeFilter !== 'national';
     const latPad = mapRegion.latitudeDelta * 0.6;
     const lngPad = mapRegion.longitudeDelta * 0.6;
     const inView = (p: NationalPark) =>
@@ -341,10 +347,12 @@ export default function ExploreScreen() {
     const shown = statePins.slice(0, MAX_STATE_PINS);
     return {
       parks: [...always, ...shown],
-      hiddenStateParks: !zoomedIn && !wantsState && mappedParks.length > always.length,
+      hiddenStateParks: mappedParks.some((p) =>
+        !nationalParkIds.has(p.id) && !hasVisitedUI(p.id) && !inView(p)
+      ),
       truncated: statePins.length > shown.length,
     };
-  }, [mappedParks, mapRegion, nationalParkIds, hasVisitedUI, activeFilter, parkTypeFilter]);
+  }, [mappedParks, mapRegion, nationalParkIds, hasVisitedUI, activeFilter]);
 
   function zoomMap(multiplier: number) {
     const next: Region = {
@@ -357,10 +365,6 @@ export default function ExploreScreen() {
   }
 
   function openParkDetails(park: NationalPark) {
-    if (park.type === 'state') {
-      toast.info('State park pages are coming soon', { icon: 'leaf' });
-      return;
-    }
     router.push(`/park/${park.id}`);
   }
 
@@ -495,6 +499,69 @@ export default function ExploreScreen() {
     </View>
   );
 
+  const renderDiscoveryHeader = () => (
+    <View style={styles.mapHeader}>
+      <Text style={styles.mapSubtitle} numberOfLines={1}>
+        {discoveryView === 'map'
+          ? `${categoryVisitedCount} visited · ${categoryParks.length - categoryVisitedCount} remaining`
+          : `${mappedParks.length} ${mappedParks.length === 1 ? 'park' : 'parks'}`}
+      </Text>
+      <View style={styles.discoveryViewToggle}>
+        {([
+          { key: 'map', label: 'Map', icon: 'map-outline' },
+          { key: 'list', label: 'List', icon: 'list-outline' },
+        ] as const).map(({ key, label, icon }) => {
+          const active = discoveryView === key;
+          return (
+            <TouchableOpacity
+              key={key}
+              style={[styles.discoveryViewButton, active && styles.discoveryViewButtonActive]}
+              activeOpacity={0.8}
+              onPress={() => {
+                if (key === 'list') setSelectedMapPark(null);
+                setDiscoveryView(key);
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+            >
+              <Ionicons name={icon} size={15} color={active ? C.onPrimary : C.onSurfaceVariant} />
+              <Text style={[styles.discoveryViewButtonText, active && styles.discoveryViewButtonTextActive]}>{label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+
+  const renderDiscoveryFilters = () => (
+    <View style={styles.mapFilterRow}>
+        {(['all', 'visited', 'unvisited'] as const).map((key) => {
+          const label = key === 'all' ? 'All' : key === 'visited' ? 'Visited' : 'Not visited';
+          const active = mapFilter === key;
+          return (
+            <TouchableOpacity
+              key={key}
+              style={[styles.mapFilterPill, active && styles.mapFilterPillActive]}
+              activeOpacity={0.7}
+              onPress={() => setMapFilter(key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              {key !== 'all' ? (
+                <View
+                  style={[
+                    styles.legendDot,
+                    { backgroundColor: active ? C.onPrimary : key === 'visited' ? C.primary : C.outlineVariant },
+                  ]}
+                />
+              ) : null}
+              <Text style={[styles.mapFilterPillText, active && styles.mapFilterPillTextActive]}>{label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView
@@ -555,21 +622,7 @@ export default function ExploreScreen() {
                       activeOpacity={0.85}
                       onPress={() => {
                         haptic.select();
-                        if (isNational) {
-                          router.push(`/park/${park.id}`);
-                          return;
-                        }
-                        // State parks have no detail page yet: drop the user on the map with it selected.
-                        const nextRegion: Region = {
-                          latitude: park.lat,
-                          longitude: park.lng,
-                          latitudeDelta: 4,
-                          longitudeDelta: 4,
-                        };
-                        setSearchText('');
-                        setSelectedMapPark(park);
-                        setMapRegion(nextRegion);
-                        setTimeout(() => mapRef.current?.animateToRegion(nextRegion, 250), 50);
+                        openParkDetails(park);
                       }}
                     >
                       <View style={[styles.parkResultIcon, !isNational && styles.parkResultIconState]}>
@@ -593,15 +646,54 @@ export default function ExploreScreen() {
               </>
             ) : (
               <View style={styles.emptyState}>
-                <MaterialCommunityIcons name="pine-tree" size={36} color={C.outlineVariant} />
-                <Text style={styles.emptyText}>No parks found for {'"'}{searchText}{'"'}</Text>
-                <Text style={styles.emptyHint}>Try a park name, state, or NPS code like “yose”.</Text>
+                {(() => {
+                  const hint = nonNpsPlaceHint(searchText);
+                  if (hint) {
+                    return (
+                      <>
+                        <MaterialCommunityIcons name="map-marker-question-outline" size={36} color={C.outlineVariant} />
+                        <Text style={styles.emptyText}>{hint.name} isn’t a national park</Text>
+                        <Text style={styles.emptyHint}>{hint.note}</Text>
+                      </>
+                    );
+                  }
+                  return (
+                    <>
+                      <MaterialCommunityIcons name="pine-tree" size={36} color={C.outlineVariant} />
+                      <Text style={styles.emptyText}>No parks found for {'"'}{searchText}{'"'}</Text>
+                      <Text style={styles.emptyHint}>Try a park name, state, or NPS code like “yose”.</Text>
+                    </>
+                  );
+                })()}
               </View>
             )}
           </View>
         ) : null}
 
         {!isSearching ? (
+        <>
+        <View style={styles.primaryViewToggle}>
+          {([
+            { key: 'discover', label: 'Discover' },
+            { key: 'your-parks', label: 'Your Parks' },
+          ] as const).map(({ key, label }) => {
+            const active = primaryView === key;
+            return (
+              <TouchableOpacity
+                key={key}
+                style={[styles.primaryViewButton, active && styles.primaryViewButtonActive]}
+                activeOpacity={0.8}
+                onPress={() => setPrimaryView(key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.primaryViewButtonText, active && styles.primaryViewButtonTextActive]}>{label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {primaryView === 'discover' ? (
         <>
         {/* Filter Chips */}
         <ScrollView
@@ -628,147 +720,145 @@ export default function ExploreScreen() {
 
         {activeFilter === 'near' ? (
           <View style={styles.nearMePanel}>
-            <View style={styles.nearMeZipRow}>
-              <TextInput
-                style={styles.nearMeZipInput}
-                value={nearMeZipInput}
-                onChangeText={(text) => {
-                  const digitsOnly = text.replace(/[^0-9]/g, '').slice(0, 5);
-                  setNearMeZipInput(digitsOnly);
-                  if (nearMeZipError) setNearMeZipError(null);
-                }}
-                keyboardType="number-pad"
-                maxLength={5}
-                placeholder="Enter ZIP"
-                placeholderTextColor={C.outlineVariant}
-              />
-              <TouchableOpacity style={styles.nearMeZipApplyBtn} activeOpacity={0.75} onPress={applyNearMeZip}>
-                <Text style={styles.nearMeZipApplyBtnText}>Use ZIP</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.nearMeDeviceBtn} activeOpacity={0.75} onPress={useDeviceLocation}>
-                <Text style={styles.nearMeDeviceBtnText}>Use Device</Text>
-              </TouchableOpacity>
+            <View style={styles.nearMeSummaryRow}>
+              <Ionicons name="location-outline" size={14} color={C.onSurfaceVariant} />
+              <Text style={styles.nearMeStatusText} numberOfLines={2}>{nearMeStatusText}</Text>
+              {nearMeStatus === 'ready' ? (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setNearMeEditing((editing) => !editing)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={nearMeEditing ? 'Hide location options' : 'Change location'}
+                >
+                  <Text style={styles.nearMeChangeText}>{nearMeEditing ? 'Done' : 'Change'}</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
-            <Text style={styles.nearMeStatusText}>{nearMeStatusText}</Text>
+            {nearMeEditing || nearMeStatus === 'denied' || nearMeStatus === 'error' ? (
+              <>
+                <View style={styles.nearMeZipRow}>
+                  <TextInput
+                    style={styles.nearMeZipInput}
+                    value={nearMeZipInput}
+                    onChangeText={(text) => {
+                      const digitsOnly = text.replace(/[^0-9]/g, '').slice(0, 5);
+                      setNearMeZipInput(digitsOnly);
+                      if (nearMeZipError) setNearMeZipError(null);
+                    }}
+                    keyboardType="number-pad"
+                    maxLength={5}
+                    placeholder="Enter ZIP"
+                    placeholderTextColor={C.outlineVariant}
+                  />
+                  <TouchableOpacity style={styles.nearMeZipApplyBtn} activeOpacity={0.75} onPress={applyNearMeZip}>
+                    <Text style={styles.nearMeZipApplyBtnText}>Use ZIP</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.nearMeDeviceBtn} activeOpacity={0.75} onPress={useDeviceLocation}>
+                    <Text style={styles.nearMeDeviceBtnText}>Use my location</Text>
+                  </TouchableOpacity>
+                </View>
+                {nearMeZipError && nearMeStatus !== 'error' ? (
+                  <Text style={styles.nearMeErrorText}>{nearMeZipError}</Text>
+                ) : null}
+              </>
+            ) : null}
           </View>
         ) : null}
 
+          {nextAdventurePark ? (
+            <View style={styles.nextAdventureCard}>
+              <TouchableOpacity
+                style={styles.nextAdventureMain}
+                activeOpacity={0.8}
+                onPress={() => openParkDetails(nextAdventurePark)}
+                accessibilityRole="button"
+                accessibilityLabel={`A park to explore: ${nextAdventurePark.name}. ${nextAdventureReason}`}
+              >
+                <View style={styles.nextAdventureThumb}>
+                  <MaterialCommunityIcons name="pine-tree" size={20} color={C.primary} />
+                </View>
+                <View style={styles.nextAdventureTextWrap}>
+                  <Text style={styles.nextAdventureEyebrow}>A PARK TO EXPLORE</Text>
+                  <Text style={styles.nextAdventureParkName} numberOfLines={1}>{nextAdventurePark.name}</Text>
+                  <Text style={styles.nextAdventureParkMeta} numberOfLines={1}>{nextAdventureReason}</Text>
+                </View>
+              </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => toggleChecklistPark(nextAdventurePark.id)}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: checklistIds.includes(nextAdventurePark.id) }}
+                accessibilityLabel={checklistIds.includes(nextAdventurePark.id) ? 'Remove from your To Visit list' : 'Add to your To Visit list'}
+              >
+                <Ionicons
+                  name={checklistIds.includes(nextAdventurePark.id) ? 'bookmark' : 'bookmark-outline'}
+                  size={20}
+                  color={C.primary}
+                />
+              </TouchableOpacity>
+              <Ionicons name="chevron-forward" size={18} color={C.outlineVariant} />
+            </View>
+          ) : (
+            <View style={styles.nextAdventureCard}>
+              <Text style={styles.nextAdventureEmptyText}>You are all caught up. Add new parks to your list to keep exploring.</Text>
+            </View>
+          )}
+
+        {discoveryView === 'map' ? (
+        <View style={styles.mapSection}>
+          {renderDiscoveryHeader()}
+          {renderDiscoveryFilters()}
+          {renderMap(false)}
+        </View>
+        ) : (
+          <View style={styles.mapSection}>
+            {renderDiscoveryHeader()}
+            {renderDiscoveryFilters()}
+            {mappedParks.slice(0, 100).map((park) => {
+              const isNational = nationalParkIds.has(park.id);
+              return (
+                <TouchableOpacity
+                  key={park.id}
+                  style={styles.parkResultCard}
+                  activeOpacity={0.85}
+                  onPress={() => openParkDetails(park)}
+                >
+                  <View style={[styles.parkResultIcon, !isNational && styles.parkResultIconState]}>
+                    <MaterialCommunityIcons name={isNational ? 'pine-tree' : 'tree-outline'} size={20} color={isNational ? C.primary : C.tertiary} />
+                  </View>
+                  <View style={styles.parkResultBody}>
+                    <Text style={styles.parkResultName}>{park.name}</Text>
+                    <Text style={styles.parkResultState}>{isNational ? 'National Park' : 'State Park'} · {stateDisplayName(park.state)}</Text>
+                  </View>
+                  {hasVisitedUI(park.id) ? (
+                    <View style={styles.parkResultVisited}>
+                      <Ionicons name="checkmark-circle" size={14} color={C.primary} />
+                      <Text style={styles.parkResultVisitedText}>Visited</Text>
+                    </View>
+                  ) : (
+                    <Ionicons name="chevron-forward" size={18} color={C.outlineVariant} />
+                  )}
+                </TouchableOpacity>
+              );
+            })}
+            {mappedParks.length > 100 ? (
+              <Text style={styles.listLimitHint}>Showing the first 100. Use search above to find a specific park.</Text>
+            ) : null}
+          </View>
+        )}
+        </>
+        ) : (
+          <>
           <View style={styles.progressHeroWrap}>
             <ProgressHero nationalVisited={nationalVisitedCount} variant="flat" />
           </View>
-
-          <View style={styles.nextAdventureCard}>
-            <View style={styles.nextAdventureTitleRow}>
-              <Text style={styles.nextAdventureTitle}>Next up for you</Text>
-              {nextAdventurePark ? (
-                <View style={styles.nextAdventureReasonPill}>
-                  <Text style={styles.nextAdventureReasonPillText}>{nextAdventureReason}</Text>
-                </View>
-              ) : null}
-            </View>
-            {nextAdventurePark ? (
-              <>
-                <View style={styles.nextAdventureTopRow}>
-                  <View style={styles.nextAdventureThumb}>
-                    <MaterialCommunityIcons name="pine-tree" size={22} color={C.primary} />
-                  </View>
-                  <View style={styles.nextAdventureTextWrap}>
-                    <Text style={styles.nextAdventureParkName}>{nextAdventurePark.name}</Text>
-                    <Text style={styles.nextAdventureParkMeta}>{stateDisplayName(nextAdventurePark.state)}</Text>
-                  </View>
-                </View>
-                <View style={styles.nextAdventureActions}>
-                  <TouchableOpacity
-                    style={styles.nextAdventureViewBtn}
-                    activeOpacity={0.8}
-                    onPress={() => openParkDetails(nextAdventurePark)}
-                  >
-                    <Text style={styles.nextAdventureViewBtnText}>View park</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.nextAdventureListBtn,
-                      checklistIds.includes(nextAdventurePark.id) && styles.nextAdventureListBtnActive,
-                    ]}
-                    activeOpacity={0.8}
-                    onPress={() => toggleChecklistPark(nextAdventurePark.id)}
-                  >
-                    <Text
-                      style={[
-                        styles.nextAdventureListBtnText,
-                        checklistIds.includes(nextAdventurePark.id) && styles.nextAdventureListBtnTextActive,
-                      ]}
-                    >
-                      {checklistIds.includes(nextAdventurePark.id) ? 'In list' : 'Add to list'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            ) : (
-              <Text style={styles.nextAdventureEmptyText}>You are all caught up. Add new parks to your list to keep exploring.</Text>
-            )}
-          </View>
-
-        <View style={styles.mapSection}>
-          <View style={styles.mapHeader}>
-            <View>
-              <Text style={styles.mapTitle}>All Parks Map</Text>
-              <Text style={styles.mapSubtitle}>{visitedCount} visited · {Math.max(0, allParks.length - visitedCount)} remaining</Text>
-            </View>
-            <View style={styles.mapLegend}>
-              <View style={styles.legendRow}>
-                <View style={[styles.legendDot, { backgroundColor: C.primary }]} />
-                <Text style={styles.legendText}>Visited</Text>
-              </View>
-              <View style={styles.legendRow}>
-                <View style={[styles.legendDot, { backgroundColor: C.outlineVariant }]} />
-                <Text style={styles.legendText}>To Visit</Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.mapFilterRow}>
-            {(['all', 'visited', 'unvisited'] as const).map((key) => {
-              const label = key === 'all' ? 'All' : key === 'visited' ? 'Visited' : 'To Visit';
-              const active = mapFilter === key;
-              return (
-                <TouchableOpacity
-                  key={key}
-                  style={[styles.mapFilterPill, active && styles.mapFilterPillActive]}
-                  activeOpacity={0.7}
-                  onPress={() => setMapFilter(key)}
-                >
-                  <Text style={[styles.mapFilterPillText, active && styles.mapFilterPillTextActive]}>{label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <View style={styles.mapFilterRow}>
-            {(['all', 'national', 'state'] as const).map((key) => {
-              const label = key === 'all' ? 'All Parks' : key === 'national' ? 'National' : 'State';
-              const active = parkTypeFilter === key;
-              return (
-                <TouchableOpacity
-                  key={key}
-                  style={[styles.mapFilterPill, active && styles.mapFilterPillActive]}
-                  activeOpacity={0.7}
-                  onPress={() => setParkTypeFilter(key)}
-                >
-                  <Text style={[styles.mapFilterPillText, active && styles.mapFilterPillTextActive]}>{label}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          {renderMap(false)}
-        </View>
-
-            <View style={styles.checklistCard}>
+          <View style={styles.checklistCard}>
               <View style={styles.checklistHeader}>
                 <View style={styles.checklistTitleWrap}>
                     <Text style={styles.checklistTitle}>Your Parks</Text>
-                    <Text style={styles.checklistSubtitle}>{nationalVisitedCount} visited • {parksToGo} to go</Text>
+                    <Text style={styles.checklistSubtitle}>{nationalVisitedCount} of 63 national parks visited</Text>
                 </View>
                 <View style={styles.checklistPills}>
                   <TouchableOpacity
@@ -800,7 +890,7 @@ export default function ExploreScreen() {
                     key={`${visitView}_${park.id}`}
                     style={styles.checklistRow}
                     activeOpacity={0.8}
-                    onPress={() => router.push(`/park/${park.id}`)}
+                    onPress={() => openParkDetails(park)}
                   >
                     <Text style={styles.checklistParkName}>{park.name}</Text>
                     <View style={styles.checklistRight}>
@@ -822,7 +912,9 @@ export default function ExploreScreen() {
                   </View>
                 )}
               </View>
-            </View>
+          </View>
+          </>
+        )}
         </>
         ) : null}
 
@@ -950,17 +1042,87 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: C.onSurface,
   },
+  primaryViewToggle: {
+    flexDirection: 'row',
+    marginHorizontal: 20,
+    marginTop: 14,
+    padding: 4,
+    borderRadius: 12,
+    backgroundColor: C.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: C.outlineVariant,
+  },
+  primaryViewButton: {
+    flex: 1,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 9,
+  },
+  primaryViewButtonActive: {
+    backgroundColor: C.primary,
+  },
+  primaryViewButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: C.onSurfaceVariant,
+  },
+  primaryViewButtonTextActive: {
+    color: C.onPrimary,
+  },
   chipsRow: {
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 8,
     gap: 8,
   },
+  discoveryViewToggle: {
+    flexDirection: 'row',
+    padding: 2,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: C.outlineVariant,
+    backgroundColor: C.background,
+  },
+  discoveryViewButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: 7,
+  },
+  discoveryViewButtonActive: {
+    backgroundColor: C.primary,
+  },
+  discoveryViewButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: C.onSurfaceVariant,
+  },
+  discoveryViewButtonTextActive: {
+    color: C.onPrimary,
+  },
   nearMePanel: {
     marginHorizontal: 20,
     marginTop: 2,
-    marginBottom: 4,
-    gap: 7,
+    marginBottom: 2,
+    gap: 8,
+  },
+  nearMeSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  nearMeChangeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: C.primary,
+  },
+  nearMeErrorText: {
+    fontSize: 12,
+    color: C.error,
   },
   nearMeZipRow: {
     flexDirection: 'row',
@@ -1004,50 +1166,38 @@ const styles = StyleSheet.create({
     color: C.onSurfaceVariant,
   },
   nearMeStatusText: {
+    flex: 1,
     fontSize: 12,
     color: C.onSurfaceVariant,
   },
   nextAdventureCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     marginHorizontal: 20,
     marginTop: 8,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: C.outlineVariant,
     backgroundColor: C.surfaceContainerLow,
-    padding: 14,
-    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  nextAdventureTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: C.onSurface,
-  },
-  nextAdventureTitleRow: {
-    gap: 8,
-  },
-  nextAdventureReasonPill: {
-    alignSelf: 'flex-start',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: `${C.primary}30`,
-    backgroundColor: `${C.primary}12`,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  nextAdventureReasonPillText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: C.primary,
-    letterSpacing: 0.2,
-  },
-  nextAdventureTopRow: {
+  nextAdventureMain: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
+  nextAdventureEyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    color: C.primary,
+  },
   nextAdventureThumb: {
-    width: 46,
-    height: 46,
+    width: 40,
+    height: 40,
     borderRadius: 10,
     backgroundColor: `${C.primary}18`,
     alignItems: 'center',
@@ -1055,7 +1205,7 @@ const styles = StyleSheet.create({
   },
   nextAdventureTextWrap: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   nextAdventureParkName: {
     fontSize: 15,
@@ -1066,46 +1216,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: C.onSurfaceVariant,
   },
-  nextAdventureActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  nextAdventureViewBtn: {
-    flex: 1,
-    borderRadius: 8,
-    backgroundColor: C.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
-  },
-  nextAdventureViewBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: C.onPrimary,
-  },
-  nextAdventureListBtn: {
-    flex: 1,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: C.secondary,
-    backgroundColor: `${C.secondary}14`,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
-  },
   nextAdventureListBtnActive: {
     borderColor: C.primary,
     backgroundColor: `${C.primary}18`,
-  },
-  nextAdventureListBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: C.secondary,
   },
   nextAdventureListBtnTextActive: {
     color: C.primary,
   },
   nextAdventureEmptyText: {
+    flex: 1,
     fontSize: 13,
     color: C.onSurfaceVariant,
   },
@@ -1122,42 +1241,35 @@ const styles = StyleSheet.create({
   mapHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 8,
   },
-  mapTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: C.onSurface,
-  },
   mapSubtitle: {
-    fontSize: 12,
-    color: C.onSurfaceVariant,
-    marginTop: 2,
-  },
-  mapLegend: {
-    gap: 4,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: C.onSurface,
   },
   legendDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
   },
-  legendText: {
-    fontSize: 11,
-    color: C.onSurfaceVariant,
-    fontWeight: '600',
-  },
   mapFilterRow: {
     flexDirection: 'row',
     gap: 8,
   },
+  listLimitHint: {
+    paddingHorizontal: 4,
+    paddingVertical: 6,
+    fontSize: 12,
+    lineHeight: 17,
+    color: C.onSurfaceVariant,
+  },
   mapFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 99,

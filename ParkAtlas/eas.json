@@ -16,6 +16,11 @@
     "production": {
       "autoIncrement": true,
       "channel": "production"
+    },
+    "testflight": {
+      "extends": "production",
+      "channel": "testflight",
+      "environment": "production"
     }
   },
   "submit": {
@@ -23,6 +28,9 @@
       "ios": {
         "ascAppId": "6760982981"
       }
+    },
+    "testflight": {
+      "extends": "production"
     }
   }
 }
