@@ -28,7 +28,7 @@ export type LogVisitResult = {
 interface Props {
   visible: boolean;
   parkName: string;
-  /** Enables the curated trail picker for this park. */
+  /** Key into PARK_TRAILS for the curated trail picker: npsCode for national parks, park id for state parks. */
   npsCode?: string;
   /** Pre-fills the trail (e.g. tapped from the park's Trails card). */
   initialTrail?: Trail | null;

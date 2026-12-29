@@ -13,16 +13,20 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { ParkAtlas as C } from '@/constants/theme';
-import { ListItemSkeleton } from '@/components/ui/Skeleton';
+import { FeedCardSkeleton } from '@/components/ui/Skeleton';
+import { ActivityFeedCard } from '@/components/ActivityFeedCard';
 import { FriendActivity, fetchFriendActivities, fetchUserProfile } from '@/utils/userDirectoryApi';
 import { useFriends } from '@/hooks/useFriends';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/components/ui/Toast';
 import { haptic } from '@/utils/haptics';
 import { PARKS } from '@/data/parksData';
+import { STATE_PARKS } from '@/data/stateParksData';
+import { fallbackImageForPark } from '@/utils/parkImagery';
 import { MILESTONES, RANKS, TOTAL_NATIONAL_PARKS, rankForCount } from '@/utils/ranks';
 
 const NATIONAL_IDS = new Set(PARKS.map((p) => p.id));
+const STATE_IDS = new Set(STATE_PARKS.map((p) => p.id));
 
 function formatVisitedDate(value?: string): string | null {
   if (!value) return null;
@@ -196,9 +200,8 @@ export default function FriendProfileScreen() {
 
         {loading ? (
           <View style={styles.skeletonList}>
-            <ListItemSkeleton />
-            <ListItemSkeleton />
-            <ListItemSkeleton />
+            <FeedCardSkeleton />
+            <FeedCardSkeleton />
           </View>
         ) : null}
 
@@ -214,23 +217,25 @@ export default function FriendProfileScreen() {
 
         {!loading
           ? sortedActivities.map((activity) => {
-              const visitedDate = formatVisitedDate(activity.dateVisited);
+              const key = activity.visitId || `${activity.parkId}_${activity.dateVisited || activity.trailName || 'activity'}`;
+              const isNational = NATIONAL_IDS.has(activity.parkId);
+              const parkName = isNational && !/\bnational park\b/i.test(activity.parkName)
+                ? `${activity.parkName} National Park`
+                : activity.parkName;
+              const hasParkPage = isNational || STATE_IDS.has(activity.parkId);
               return (
-                <View key={`${activity.userId}_${activity.parkId}_${activity.dateVisited || activity.trailName || 'activity'}`} style={styles.activityCard}>
-                  <View style={styles.activityIconWrap}>
-                    <MaterialCommunityIcons name="pine-tree" size={18} color={C.primary} />
-                  </View>
-                  <View style={styles.activityBody}>
-                    <Text style={styles.parkName}>{activity.parkName}</Text>
-                    {activity.trailName ? <Text style={styles.trailName}>{activity.trailName}</Text> : null}
-                    <View style={styles.activityMetaRow}>
-                      {visitedDate ? <Text style={styles.activityMeta}>{visitedDate}</Text> : null}
-                      {activity.distanceMiles ? (
-                        <Text style={styles.activityMeta}>{`${activity.distanceMiles.toFixed(1)} mi`}</Text>
-                      ) : null}
-                    </View>
-                  </View>
-                </View>
+                <ActivityFeedCard
+                  key={key}
+                  cardKey={key}
+                  imageUri={activity.photoUri || fallbackImageForPark(activity.parkId)}
+                  photoCount={activity.photoUris?.length ?? 0}
+                  parkId={activity.parkId}
+                  parkName={parkName}
+                  trailName={activity.trailName || undefined}
+                  dateLabel={formatVisitedDate(activity.dateVisited) ?? undefined}
+                  actorLabel={`${firstName} visited`}
+                  onPress={hasParkPage ? () => router.push(`/park/${activity.parkId}`) : undefined}
+                />
               );
             })
           : null}
@@ -377,8 +382,7 @@ const styles = StyleSheet.create({
     color: C.onSurfaceVariant,
   },
   skeletonList: {
-    gap: 8,
-    paddingHorizontal: 4,
+    gap: 12,
   },
   stateCard: {
     alignItems: 'center',
@@ -408,47 +412,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     textAlign: 'center',
-    color: C.onSurfaceVariant,
-  },
-  activityCard: {
-    flexDirection: 'row',
-    gap: 14,
-    borderRadius: 24,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.surfaceContainerHighest,
-  },
-  activityIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: C.primaryContainer,
-  },
-  activityBody: {
-    flex: 1,
-    gap: 4,
-  },
-  parkName: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: C.onSurface,
-  },
-  trailName: {
-    fontSize: 15,
-    color: C.onSurface,
-  },
-  activityMetaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginTop: 2,
-  },
-  activityMeta: {
-    fontSize: 13,
     color: C.onSurfaceVariant,
   },
 });

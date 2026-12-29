@@ -149,6 +149,7 @@ export function StateParkDetail({ park }: { park: StatePark }) {
       <LogVisitSheet
         visible={sheetVisible}
         parkName={park.name}
+        npsCode={park.id}
         isStatePark
         saving={saving}
         onClose={() => setSheetVisible(false)}

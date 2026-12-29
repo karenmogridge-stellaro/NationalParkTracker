@@ -38,7 +38,12 @@ const FILTERS = [
 ] as const;
 
 export default function ExploreScreen() {
-  const [activeFilter, setActiveFilter] = useState<(typeof FILTERS)[number]['key']>('national');
+  // Dev-only ?fullscreen=1 opens the map modal and ?filter=near preselects Near Me, for screenshot tooling.
+  const devParams = useLocalSearchParams<{ fullscreen?: string; filter?: string }>();
+  const [activeFilter, setActiveFilter] = useState<(typeof FILTERS)[number]['key']>(
+    __DEV__ && devParams.filter === 'near' ? 'near' : 'national',
+  );
+  const [nearMeEditing, setNearMeEditing] = useState(false);
   const [primaryView, setPrimaryView] = useState<'discover' | 'your-parks'>('discover');
   const [discoveryView, setDiscoveryView] = useState<'map' | 'list'>('map');
   const [searchText, setSearchText] = useState('');
@@ -64,8 +69,6 @@ export default function ExploreScreen() {
   const mapRef = React.useRef<MapView | null>(null);
   const fullMapRef = React.useRef<MapView | null>(null);
   const insets = useSafeAreaInsets();
-  // Dev-only ?fullscreen=1 opens the map modal for screenshot tooling.
-  const devParams = useLocalSearchParams<{ fullscreen?: string }>();
   const [mapFullscreen, setMapFullscreen] = useState(__DEV__ && devParams.fullscreen === '1');
   const { hasVisited, logVisit } = useVisitedParks();
   const toast = useToast();
@@ -149,6 +152,7 @@ export default function ExploreScreen() {
       setNearMeZipCode(normalized);
       setNearMeLocationSource('zip');
       setNearMeStatus('ready');
+      setNearMeEditing(false);
     } catch {
       setNearMeStatus('error');
       setNearMeZipError('Unable to look up ZIP code. Try again.');
@@ -156,6 +160,7 @@ export default function ExploreScreen() {
   }, [nearMeZipInput]);
 
   const useDeviceLocation = useCallback(async () => {
+    setNearMeEditing(false);
     await ensureNearMeLocation(true);
   }, [ensureNearMeLocation]);
 
@@ -246,24 +251,24 @@ export default function ExploreScreen() {
     return allParks.find((park) => !hasVisitedUI(park.id)) ?? null;
   }, [nearMeRankedParks, checklistParksAll, allParks, hasVisitedUI]);
 
-  const nextAdventureDistanceKm = useMemo(() => {
+  const nextAdventureDistanceMiles = useMemo(() => {
     if (!nextAdventurePark) return null;
     const match = nearMeRankedEntries.find((entry) => entry.park.id === nextAdventurePark.id);
-    return match ? Math.round(match.distance) : null;
+    return match ? Math.round(match.distance / 1.60934) : null;
   }, [nearMeRankedEntries, nextAdventurePark]);
 
   const nextAdventureReason = useMemo(() => {
     if (!nextAdventurePark) return '';
     const isNearby = nearMeRankedParks.some((park) => park.id === nextAdventurePark.id);
     if (isNearby) {
-      return nextAdventureDistanceKm !== null
-        ? `Nearest unvisited park (${nextAdventureDistanceKm} km away)`
-        : 'Picked because it is near you';
+      return nextAdventureDistanceMiles !== null
+        ? `Nearest unvisited · ${nextAdventureDistanceMiles} mi away`
+        : 'Nearest unvisited park';
     }
+    const state = stateDisplayName(nextAdventurePark.state);
     const isFromList = checklistParksAll.some((park) => park.id === nextAdventurePark.id);
-    if (isFromList) return 'Picked from your To Visit list';
-    return 'Picked from all unvisited parks';
-  }, [nextAdventurePark, nearMeRankedParks, checklistParksAll, nextAdventureDistanceKm]);
+    return `${state} · ${isFromList ? 'On your To Visit list' : 'Not visited yet'}`;
+  }, [nextAdventurePark, nearMeRankedParks, checklistParksAll, nextAdventureDistanceMiles]);
 
   const checklistPickerParks = useMemo(() => {
     const q = checklistSearchText.trim();
@@ -278,17 +283,13 @@ export default function ExploreScreen() {
         ? `Looking up ZIP ${nearMeZipInput.trim() || nearMeZipCode || ''}...`
         : 'Finding parks near you...';
     }
-    if (nearMeStatus === 'denied') return 'Location permission denied. Enter a ZIP code or retry device location.';
-    if (nearMeStatus === 'error') return nearMeZipError || 'Unable to determine location. Enter a ZIP code or retry.';
+    if (nearMeStatus === 'denied') return 'Location is off. Enter a ZIP code instead.';
+    if (nearMeStatus === 'error') return nearMeZipError || 'Couldn’t find your location. Enter a ZIP code.';
     if (nearMeStatus === 'ready' && nearMeParkIds) {
-      const sourceLabel = nearMeLocationSource === 'zip' && nearMeZipCode
-        ? `Using ZIP ${nearMeZipCode}`
-        : nearMeZipCode
-          ? `Using device location (ZIP ${nearMeZipCode})`
-          : 'Using device location';
-      return `${sourceLabel} · Showing ${nearMeParkIds.size} nearest parks within ${NEAR_ME_RADIUS_MILES} mi.`;
+      const count = nearMeParkIds.size;
+      return `${nearMeZipCode ? `Near ${nearMeZipCode}` : 'Near you'} · ${count} ${count === 1 ? 'park' : 'parks'} nearby`;
     }
-    return 'Enter a ZIP code or use device location to find nearby parks.';
+    return 'Enter a ZIP code to find nearby parks.';
   }, [
     activeFilter,
     nearMeStatus,
@@ -498,6 +499,40 @@ export default function ExploreScreen() {
     </View>
   );
 
+  const renderDiscoveryHeader = () => (
+    <View style={styles.mapHeader}>
+      <Text style={styles.mapSubtitle} numberOfLines={1}>
+        {discoveryView === 'map'
+          ? `${categoryVisitedCount} visited · ${categoryParks.length - categoryVisitedCount} remaining`
+          : `${mappedParks.length} ${mappedParks.length === 1 ? 'park' : 'parks'}`}
+      </Text>
+      <View style={styles.discoveryViewToggle}>
+        {([
+          { key: 'map', label: 'Map', icon: 'map-outline' },
+          { key: 'list', label: 'List', icon: 'list-outline' },
+        ] as const).map(({ key, label, icon }) => {
+          const active = discoveryView === key;
+          return (
+            <TouchableOpacity
+              key={key}
+              style={[styles.discoveryViewButton, active && styles.discoveryViewButtonActive]}
+              activeOpacity={0.8}
+              onPress={() => {
+                if (key === 'list') setSelectedMapPark(null);
+                setDiscoveryView(key);
+              }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+            >
+              <Ionicons name={icon} size={15} color={active ? C.onPrimary : C.onSurfaceVariant} />
+              <Text style={[styles.discoveryViewButtonText, active && styles.discoveryViewButtonTextActive]}>{label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+  );
+
   const renderDiscoveryFilters = () => (
     <View style={styles.mapFilterRow}>
         {(['all', 'visited', 'unvisited'] as const).map((key) => {
@@ -512,6 +547,14 @@ export default function ExploreScreen() {
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
             >
+              {key !== 'all' ? (
+                <View
+                  style={[
+                    styles.legendDot,
+                    { backgroundColor: active ? C.onPrimary : key === 'visited' ? C.primary : C.outlineVariant },
+                  ]}
+                />
+              ) : null}
               <Text style={[styles.mapFilterPillText, active && styles.mapFilterPillTextActive]}>{label}</Text>
             </TouchableOpacity>
           );
@@ -677,137 +720,101 @@ export default function ExploreScreen() {
 
         {activeFilter === 'near' ? (
           <View style={styles.nearMePanel}>
-            <View style={styles.nearMeZipRow}>
-              <TextInput
-                style={styles.nearMeZipInput}
-                value={nearMeZipInput}
-                onChangeText={(text) => {
-                  const digitsOnly = text.replace(/[^0-9]/g, '').slice(0, 5);
-                  setNearMeZipInput(digitsOnly);
-                  if (nearMeZipError) setNearMeZipError(null);
-                }}
-                keyboardType="number-pad"
-                maxLength={5}
-                placeholder="Enter ZIP"
-                placeholderTextColor={C.outlineVariant}
-              />
-              <TouchableOpacity style={styles.nearMeZipApplyBtn} activeOpacity={0.75} onPress={applyNearMeZip}>
-                <Text style={styles.nearMeZipApplyBtnText}>Use ZIP</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.nearMeDeviceBtn} activeOpacity={0.75} onPress={useDeviceLocation}>
-                <Text style={styles.nearMeDeviceBtnText}>Use Device</Text>
-              </TouchableOpacity>
+            <View style={styles.nearMeSummaryRow}>
+              <Ionicons name="location-outline" size={14} color={C.onSurfaceVariant} />
+              <Text style={styles.nearMeStatusText} numberOfLines={2}>{nearMeStatusText}</Text>
+              {nearMeStatus === 'ready' ? (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setNearMeEditing((editing) => !editing)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={nearMeEditing ? 'Hide location options' : 'Change location'}
+                >
+                  <Text style={styles.nearMeChangeText}>{nearMeEditing ? 'Done' : 'Change'}</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
-            <Text style={styles.nearMeStatusText}>{nearMeStatusText}</Text>
+            {nearMeEditing || nearMeStatus === 'denied' || nearMeStatus === 'error' ? (
+              <>
+                <View style={styles.nearMeZipRow}>
+                  <TextInput
+                    style={styles.nearMeZipInput}
+                    value={nearMeZipInput}
+                    onChangeText={(text) => {
+                      const digitsOnly = text.replace(/[^0-9]/g, '').slice(0, 5);
+                      setNearMeZipInput(digitsOnly);
+                      if (nearMeZipError) setNearMeZipError(null);
+                    }}
+                    keyboardType="number-pad"
+                    maxLength={5}
+                    placeholder="Enter ZIP"
+                    placeholderTextColor={C.outlineVariant}
+                  />
+                  <TouchableOpacity style={styles.nearMeZipApplyBtn} activeOpacity={0.75} onPress={applyNearMeZip}>
+                    <Text style={styles.nearMeZipApplyBtnText}>Use ZIP</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.nearMeDeviceBtn} activeOpacity={0.75} onPress={useDeviceLocation}>
+                    <Text style={styles.nearMeDeviceBtnText}>Use my location</Text>
+                  </TouchableOpacity>
+                </View>
+                {nearMeZipError && nearMeStatus !== 'error' ? (
+                  <Text style={styles.nearMeErrorText}>{nearMeZipError}</Text>
+                ) : null}
+              </>
+            ) : null}
           </View>
         ) : null}
 
-          <View style={styles.nextAdventureCard}>
-            <View style={styles.nextAdventureTitleRow}>
-              <Text style={styles.nextAdventureTitle}>A park to explore</Text>
-              {nextAdventurePark ? (
-                <View style={styles.nextAdventureReasonPill}>
-                  <Text style={styles.nextAdventureReasonPillText}>{nextAdventureReason}</Text>
-                </View>
-              ) : null}
-            </View>
-            {nextAdventurePark ? (
-              <>
-                <View style={styles.nextAdventureTopRow}>
-                  <View style={styles.nextAdventureThumb}>
-                    <MaterialCommunityIcons name="pine-tree" size={22} color={C.primary} />
-                  </View>
-                  <View style={styles.nextAdventureTextWrap}>
-                    <Text style={styles.nextAdventureParkName}>{nextAdventurePark.name}</Text>
-                    <Text style={styles.nextAdventureParkMeta}>{stateDisplayName(nextAdventurePark.state)}</Text>
-                  </View>
-                </View>
-                <View style={styles.nextAdventureActions}>
-                  <TouchableOpacity
-                    style={styles.nextAdventureViewBtn}
-                    activeOpacity={0.8}
-                    onPress={() => openParkDetails(nextAdventurePark)}
-                  >
-                    <Text style={styles.nextAdventureViewBtnText}>View park</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[
-                      styles.nextAdventureListBtn,
-                      checklistIds.includes(nextAdventurePark.id) && styles.nextAdventureListBtnActive,
-                    ]}
-                    activeOpacity={0.8}
-                    onPress={() => toggleChecklistPark(nextAdventurePark.id)}
-                  >
-                    <Text
-                      style={[
-                        styles.nextAdventureListBtnText,
-                        checklistIds.includes(nextAdventurePark.id) && styles.nextAdventureListBtnTextActive,
-                      ]}
-                    >
-                      {checklistIds.includes(nextAdventurePark.id) ? 'In list' : 'Add to list'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </>
-            ) : (
-              <Text style={styles.nextAdventureEmptyText}>You are all caught up. Add new parks to your list to keep exploring.</Text>
-            )}
-          </View>
-
-        <View style={styles.discoveryViewToggle}>
-          {([
-            { key: 'map', label: 'Map', icon: 'map-outline' },
-            { key: 'list', label: 'List', icon: 'list-outline' },
-          ] as const).map(({ key, label, icon }) => {
-            const active = discoveryView === key;
-            return (
+          {nextAdventurePark ? (
+            <View style={styles.nextAdventureCard}>
               <TouchableOpacity
-                key={key}
-                style={[styles.discoveryViewButton, active && styles.discoveryViewButtonActive]}
+                style={styles.nextAdventureMain}
                 activeOpacity={0.8}
-                onPress={() => {
-                  if (key === 'list') setSelectedMapPark(null);
-                  setDiscoveryView(key);
-                }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
+                onPress={() => openParkDetails(nextAdventurePark)}
+                accessibilityRole="button"
+                accessibilityLabel={`A park to explore: ${nextAdventurePark.name}. ${nextAdventureReason}`}
               >
-                <Ionicons name={icon} size={17} color={active ? C.onPrimary : C.onSurfaceVariant} />
-                <Text style={[styles.discoveryViewButtonText, active && styles.discoveryViewButtonTextActive]}>{label}</Text>
+                <View style={styles.nextAdventureThumb}>
+                  <MaterialCommunityIcons name="pine-tree" size={20} color={C.primary} />
+                </View>
+                <View style={styles.nextAdventureTextWrap}>
+                  <Text style={styles.nextAdventureEyebrow}>A PARK TO EXPLORE</Text>
+                  <Text style={styles.nextAdventureParkName} numberOfLines={1}>{nextAdventurePark.name}</Text>
+                  <Text style={styles.nextAdventureParkMeta} numberOfLines={1}>{nextAdventureReason}</Text>
+                </View>
               </TouchableOpacity>
-            );
-          })}
-        </View>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                onPress={() => toggleChecklistPark(nextAdventurePark.id)}
+                hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: checklistIds.includes(nextAdventurePark.id) }}
+                accessibilityLabel={checklistIds.includes(nextAdventurePark.id) ? 'Remove from your To Visit list' : 'Add to your To Visit list'}
+              >
+                <Ionicons
+                  name={checklistIds.includes(nextAdventurePark.id) ? 'bookmark' : 'bookmark-outline'}
+                  size={20}
+                  color={C.primary}
+                />
+              </TouchableOpacity>
+              <Ionicons name="chevron-forward" size={18} color={C.outlineVariant} />
+            </View>
+          ) : (
+            <View style={styles.nextAdventureCard}>
+              <Text style={styles.nextAdventureEmptyText}>You are all caught up. Add new parks to your list to keep exploring.</Text>
+            </View>
+          )}
 
         {discoveryView === 'map' ? (
         <View style={styles.mapSection}>
-          <View style={styles.mapHeader}>
-            <View>
-              <Text style={styles.mapTitle}>Explore the map</Text>
-              <Text style={styles.mapSubtitle}>{categoryVisitedCount} visited · {categoryParks.length - categoryVisitedCount} remaining</Text>
-            </View>
-            <View style={styles.mapLegend}>
-              <View style={styles.legendRow}>
-                <View style={[styles.legendDot, { backgroundColor: C.primary }]} />
-                <Text style={styles.legendText}>Visited</Text>
-              </View>
-              <View style={styles.legendRow}>
-                <View style={[styles.legendDot, { backgroundColor: C.outlineVariant }]} />
-                <Text style={styles.legendText}>Not visited</Text>
-              </View>
-            </View>
-          </View>
+          {renderDiscoveryHeader()}
           {renderDiscoveryFilters()}
           {renderMap(false)}
         </View>
         ) : (
           <View style={styles.mapSection}>
-            <View style={styles.mapHeader}>
-              <View>
-                <Text style={styles.mapTitle}>Browse parks</Text>
-                <Text style={styles.mapSubtitle}>{mappedParks.length} parks match these filters</Text>
-              </View>
-            </View>
+            {renderDiscoveryHeader()}
             {renderDiscoveryFilters()}
             {mappedParks.slice(0, 100).map((park) => {
               const isNational = nationalParkIds.has(park.id);
@@ -1071,30 +1078,26 @@ const styles = StyleSheet.create({
   },
   discoveryViewToggle: {
     flexDirection: 'row',
-    alignSelf: 'center',
-    gap: 8,
-    marginTop: 12,
-    marginBottom: 4,
+    padding: 2,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: C.outlineVariant,
+    backgroundColor: C.background,
   },
   discoveryViewButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    minWidth: 104,
-    minHeight: 38,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: C.outlineVariant,
-    backgroundColor: C.surfaceContainerLow,
+    gap: 4,
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: 7,
   },
   discoveryViewButtonActive: {
     backgroundColor: C.primary,
-    borderColor: C.primary,
   },
   discoveryViewButtonText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: C.onSurfaceVariant,
   },
@@ -1104,8 +1107,22 @@ const styles = StyleSheet.create({
   nearMePanel: {
     marginHorizontal: 20,
     marginTop: 2,
-    marginBottom: 4,
-    gap: 7,
+    marginBottom: 2,
+    gap: 8,
+  },
+  nearMeSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  nearMeChangeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: C.primary,
+  },
+  nearMeErrorText: {
+    fontSize: 12,
+    color: C.error,
   },
   nearMeZipRow: {
     flexDirection: 'row',
@@ -1149,50 +1166,38 @@ const styles = StyleSheet.create({
     color: C.onSurfaceVariant,
   },
   nearMeStatusText: {
+    flex: 1,
     fontSize: 12,
     color: C.onSurfaceVariant,
   },
   nextAdventureCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     marginHorizontal: 20,
     marginTop: 8,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: C.outlineVariant,
     backgroundColor: C.surfaceContainerLow,
-    padding: 14,
-    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  nextAdventureTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: C.onSurface,
-  },
-  nextAdventureTitleRow: {
-    gap: 8,
-  },
-  nextAdventureReasonPill: {
-    alignSelf: 'flex-start',
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: `${C.primary}30`,
-    backgroundColor: `${C.primary}12`,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  nextAdventureReasonPillText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: C.primary,
-    letterSpacing: 0.2,
-  },
-  nextAdventureTopRow: {
+  nextAdventureMain: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
+  nextAdventureEyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    color: C.primary,
+  },
   nextAdventureThumb: {
-    width: 46,
-    height: 46,
+    width: 40,
+    height: 40,
     borderRadius: 10,
     backgroundColor: `${C.primary}18`,
     alignItems: 'center',
@@ -1200,7 +1205,7 @@ const styles = StyleSheet.create({
   },
   nextAdventureTextWrap: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   nextAdventureParkName: {
     fontSize: 15,
@@ -1211,46 +1216,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: C.onSurfaceVariant,
   },
-  nextAdventureActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  nextAdventureViewBtn: {
-    flex: 1,
-    borderRadius: 8,
-    backgroundColor: C.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
-  },
-  nextAdventureViewBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: C.onPrimary,
-  },
-  nextAdventureListBtn: {
-    flex: 1,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: C.secondary,
-    backgroundColor: `${C.secondary}14`,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
-  },
   nextAdventureListBtnActive: {
     borderColor: C.primary,
     backgroundColor: `${C.primary}18`,
-  },
-  nextAdventureListBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: C.secondary,
   },
   nextAdventureListBtnTextActive: {
     color: C.primary,
   },
   nextAdventureEmptyText: {
+    flex: 1,
     fontSize: 13,
     color: C.onSurfaceVariant,
   },
@@ -1267,36 +1241,19 @@ const styles = StyleSheet.create({
   mapHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: 8,
   },
-  mapTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: C.onSurface,
-  },
   mapSubtitle: {
-    fontSize: 12,
-    color: C.onSurfaceVariant,
-    marginTop: 2,
-  },
-  mapLegend: {
-    gap: 4,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: C.onSurface,
   },
   legendDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-  },
-  legendText: {
-    fontSize: 11,
-    color: C.onSurfaceVariant,
-    fontWeight: '600',
   },
   mapFilterRow: {
     flexDirection: 'row',
@@ -1310,6 +1267,9 @@ const styles = StyleSheet.create({
     color: C.onSurfaceVariant,
   },
   mapFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 99,
