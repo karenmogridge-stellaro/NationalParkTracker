@@ -3,7 +3,7 @@
     "apps": [],
     "details": [
       {
-        "appIDs": ["8J93L5235U.com.parkatlas.mobile"],
+        "appIDs": ["8KC6JHU99V.com.parkatlas.mobile", "8J93L5235U.com.parkatlas.mobile"],
         "components": [
           { "/": "/invite/*", "comment": "Friend invite links open in the app" },
           { "/": "/parks/*", "comment": "Park guide pages open the park in the app (optionally ?trail=)" },
@@ -13,6 +13,6 @@
     ]
   },
   "webcredentials": {
-    "apps": ["8J93L5235U.com.parkatlas.mobile"]
+    "apps": ["8KC6JHU99V.com.parkatlas.mobile", "8J93L5235U.com.parkatlas.mobile"]
   }
 }
